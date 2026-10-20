@@ -1,0 +1,239 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:wisechronicle:temporal-record:v1",
+  "title": "WiseChronicle TemporalRecord v1",
+  "description": "Immutable external observations, derived interpretations, and platform domain events. Cross-record references, temporal comparisons, and project authorization require service validation.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "record_id", "revision_id", "project_id", "origin",
+    "kind", "event_type", "operation", "source", "time", "observed_at",
+    "recorded_at", "identifiers", "payload", "evidence", "provenance"
+  ],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "record_id": {"$ref": "#/$defs/id"},
+    "revision_id": {"$ref": "#/$defs/id"},
+    "project_id": {"$ref": "#/$defs/id"},
+    "origin": {"enum": ["EXTERNAL", "DERIVED", "PLATFORM"]},
+    "kind": {
+      "enum": [
+        "STATE_SNAPSHOT", "STATE_CHANGE", "TIME_MARKER", "LOG_ENTRY",
+        "VCS_COMMIT", "DERIVED_EVENT", "PLATFORM_EVENT"
+      ]
+    },
+    "event_type": {"type": "string", "minLength": 1, "maxLength": 200},
+    "operation": {
+      "enum": ["OBSERVE", "REPORT", "INSERT", "UPDATE", "DELETE", "COMMIT", "DERIVE", "APPLY"]
+    },
+    "source": {"$ref": "#/$defs/source"},
+    "time": {"$ref": "#/$defs/time"},
+    "additional_times": {
+      "type": "array", "items": {"$ref": "#/$defs/time"}
+    },
+    "observed_at": {"type": "string", "format": "date-time"},
+    "recorded_at": {"type": "string", "format": "date-time"},
+    "identifiers": {
+      "type": "array", "items": {"$ref": "#/$defs/identifier"}
+    },
+    "payload": {"type": "object"},
+    "evidence": {
+      "type": "array", "items": {"$ref": "#/$defs/evidence"}
+    },
+    "provenance": {"$ref": "#/$defs/provenance"},
+    "actor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "type": {"enum": ["HUMAN", "SERVICE", "SYSTEM"]}
+      }
+    },
+    "aggregate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "id", "version"],
+      "properties": {
+        "type": {"type": "string", "minLength": 1},
+        "id": {"$ref": "#/$defs/id"},
+        "version": {"type": "integer", "minimum": 1}
+      }
+    },
+    "project_revision": {"type": "integer", "minimum": 1},
+    "command_id": {"$ref": "#/$defs/id"}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"origin": {"const": "EXTERNAL"}}},
+      "then": {
+        "properties": {
+          "kind": {
+            "enum": ["STATE_SNAPSHOT", "STATE_CHANGE", "TIME_MARKER", "LOG_ENTRY", "VCS_COMMIT"]
+          },
+          "source": {"properties": {"type": {"enum": ["POSTGRESQL", "LOG_FILE", "GIT", "API", "CSV"]}}},
+          "evidence": {
+            "minItems": 1,
+            "contains": {"required": ["raw_id"]}
+          }
+        },
+        "not": {
+          "anyOf": [
+            {"required": ["aggregate"]}, {"required": ["project_revision"]},
+            {"required": ["command_id"]}, {"required": ["actor"]}
+          ]
+        }
+      }
+    },
+    {
+      "if": {"properties": {"origin": {"const": "DERIVED"}}},
+      "then": {
+        "properties": {
+          "kind": {"const": "DERIVED_EVENT"},
+          "operation": {"const": "DERIVE"},
+          "source": {"properties": {"type": {"const": "RULE"}}},
+          "evidence": {
+            "minItems": 1,
+            "contains": {"required": ["parent_revision_id"]}
+          },
+          "provenance": {"properties": {"method": {"const": "INFERRED"}}}
+        }
+      }
+    },
+    {
+      "if": {"properties": {"origin": {"const": "PLATFORM"}}},
+      "then": {
+        "required": ["actor", "aggregate", "project_revision", "command_id"],
+        "properties": {
+          "kind": {"const": "PLATFORM_EVENT"},
+          "operation": {"const": "APPLY"},
+          "source": {"properties": {"type": {"const": "PLATFORM"}}},
+          "time": {
+            "properties": {
+              "shape": {"const": "INSTANT"},
+              "basis": {"const": "PLATFORM_ACTION"}
+            }
+          },
+          "provenance": {"properties": {"method": {"const": "SYSTEM"}}}
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "id": {
+      "type": "string", "minLength": 1, "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "generation", "native_record_key", "locator"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "type": {"enum": ["POSTGRESQL", "LOG_FILE", "GIT", "API", "CSV", "RULE", "PLATFORM"]},
+        "generation": {"type": "string", "minLength": 1},
+        "native_record_key": {"type": "string", "minLength": 1},
+        "locator": {"type": "object"},
+        "position": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["scope", "value", "semantics"],
+          "properties": {
+            "scope": {"type": "string", "minLength": 1},
+            "value": {"type": "string", "minLength": 1},
+            "semantics": {
+              "enum": ["BYTE_OFFSET", "CDC_POSITION", "COLLECTION_OBSERVATION", "AGGREGATE_VERSION"]
+            }
+          }
+        }
+      }
+    },
+    "time": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["shape", "basis", "precision"],
+      "properties": {
+        "shape": {"enum": ["INSTANT", "INTERVAL", "UNKNOWN"]},
+        "basis": {
+          "enum": [
+            "OCCURRED", "SOURCE_CREATED", "SOURCE_UPDATED", "DB_COMMIT",
+            "GIT_AUTHOR", "GIT_COMMITTER", "OBSERVATION", "PLATFORM_ACTION",
+            "INFERRED_WINDOW", "UNKNOWN"
+          ]
+        },
+        "precision": {
+          "enum": ["NANOSECOND", "MICROSECOND", "MILLISECOND", "SECOND", "MINUTE", "DAY", "UNKNOWN"]
+        },
+        "at": {"type": "string", "format": "date-time"},
+        "from": {"type": "string", "format": "date-time"},
+        "to": {"type": "string", "format": "date-time"},
+        "from_inclusive": {"type": "boolean"},
+        "to_inclusive": {"type": "boolean"},
+        "source_timezone": {"type": "string"},
+        "raw_value": {"type": "string"},
+        "clock_offset_ms": {"type": "number"},
+        "uncertainty_ms": {"type": "number", "minimum": 0}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"shape": {"const": "INSTANT"}}},
+          "then": {
+            "required": ["at"],
+            "not": {"anyOf": [{"required": ["from"]}, {"required": ["to"]}, {"required": ["from_inclusive"]}, {"required": ["to_inclusive"]}]}
+          }
+        },
+        {
+          "if": {"properties": {"shape": {"const": "INTERVAL"}}},
+          "then": {
+            "required": ["from", "to", "from_inclusive", "to_inclusive"],
+            "not": {"required": ["at"]}
+          }
+        },
+        {
+          "if": {"properties": {"shape": {"const": "UNKNOWN"}}},
+          "then": {
+            "not": {"anyOf": [{"required": ["at"]}, {"required": ["from"]}, {"required": ["to"]}, {"required": ["from_inclusive"]}, {"required": ["to_inclusive"]}]}
+          }
+        }
+      ]
+    },
+    "identifier": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["namespace", "value", "role"],
+      "properties": {
+        "namespace": {"type": "string", "minLength": 1},
+        "value": {"type": "string", "minLength": 1},
+        "role": {"enum": ["SUBJECT", "REFERENCE", "ACTOR", "CORRELATION"]},
+        "field_path": {"type": "string"}
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "raw_id": {"$ref": "#/$defs/id"},
+        "parent_revision_id": {"$ref": "#/$defs/id"},
+        "fragment": {"type": "object"},
+        "role": {"enum": ["PRIMARY", "BEFORE", "AFTER", "SUPPORTING"]}
+      },
+      "oneOf": [
+        {"required": ["raw_id"], "not": {"required": ["parent_revision_id"]}},
+        {"required": ["parent_revision_id"], "not": {"required": ["raw_id"]}}
+      ]
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "parser_version", "pipeline_version", "extraction_slot", "quality_flags"],
+      "properties": {
+        "method": {"enum": ["DIRECT", "INFERRED", "SYSTEM"]},
+        "parser_version": {"type": "string", "minLength": 1},
+        "pipeline_version": {"type": "string", "minLength": 1},
+        "extraction_slot": {"type": "string", "minLength": 1},
+        "quality_flags": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "reason": {"type": "string"}
+      }
+    }
+  }
+}

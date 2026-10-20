@@ -1,0 +1,227 @@
+{
+  "description": "합성 설계 예시. 전체 플랫폼 journal 중 annotation aggregate와 주요 연결 결정만 발췌했다. object key와 Git object ID는 외부 자원을 가리키지 않는 예시 값이다.",
+  "project_id": "project-demo",
+  "raw_records": [
+    {
+      "raw_id": "raw-db-1",
+      "source_id": "source-erp",
+      "observed_at": "2026-10-20T01:10:00Z",
+      "content": {"id": "O-123", "status": "PAID", "created_at": "2026-10-20 10:00:00", "updated_at": "2026-10-20 10:05:00"}
+    },
+    {
+      "raw_id": "raw-db-2",
+      "source_id": "source-erp",
+      "observed_at": "2026-10-20T01:20:00Z",
+      "content": {"id": "O-123", "status": "REFUNDED", "created_at": "2026-10-20 10:00:00", "updated_at": null}
+    },
+    {
+      "raw_id": "raw-log-failure",
+      "source_id": "source-payment-log",
+      "observed_at": "2026-10-20T01:11:00Z",
+      "content": {"timestamp": "2026-10-20T10:02:00+09:00", "order_id": "O-123", "request_id": "R-77", "message": "Payment failed", "code": "GATEWAY_TIMEOUT"}
+    },
+    {
+      "raw_id": "raw-log-success",
+      "source_id": "source-payment-log",
+      "observed_at": "2026-10-20T01:11:00Z",
+      "content": {"timestamp": "2026-10-20T10:05:00+09:00", "order_id": "O-123", "request_id": "R-78", "retry_of": "R-77", "message": "Payment succeeded"}
+    },
+    {
+      "raw_id": "raw-git-1",
+      "source_id": "source-git-payment",
+      "observed_at": "2026-10-20T01:20:00Z",
+      "content": {
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "parents": [],
+        "author_time": "2026-10-20T00:50:00Z", "committer_time": "2026-10-20T00:55:00Z",
+        "message": "PAY-42 adjust retry handling", "changed_paths": ["payment/RetryPolicy.java"]
+      }
+    }
+  ],
+  "entities": [
+    {"entity_id": "entity-order-123", "type": "ORDER"},
+    {"entity_id": "entity-request-77", "type": "PAYMENT_REQUEST"},
+    {"entity_id": "entity-request-78", "type": "PAYMENT_REQUEST"},
+    {"entity_id": "entity-commit-a", "type": "COMMIT"},
+    {"entity_id": "entity-issue-pay42", "type": "ISSUE"}
+  ],
+  "identifier_bindings": [
+    {
+      "namespace": "erp.public.orders.id", "value": "O-123",
+      "entity_id": "entity-order-123", "decision_revision_id": "link-order-db-v1"
+    },
+    {
+      "namespace": "payment-log.order_id", "value": "O-123",
+      "entity_id": "entity-order-123", "decision_revision_id": "link-order-log-v1"
+    },
+    {
+      "namespace": "payment-log.request_id", "value": "R-77",
+      "entity_id": "entity-request-77", "decision_revision_id": "link-request77-v1"
+    },
+    {
+      "namespace": "payment-log.request_id", "value": "R-78",
+      "entity_id": "entity-request-78", "decision_revision_id": "link-request78-v1"
+    }
+  ],
+  "link_decisions": [
+    {
+      "decision_id": "link-order-db", "revision_id": "link-order-db-v1",
+      "predicate": "IDENTIFIES", "status": "ACCEPTED", "method": "EXACT_KEY",
+      "rule_version": "mapping-order-1",
+      "subject": {"namespace": "erp.public.orders.id", "value": "O-123"},
+      "object": {"entity_id": "entity-order-123"},
+      "evidence_revision_ids": ["rev-db-snapshot-v1"],
+      "recorded_at": "2026-10-20T01:21:00Z", "actor_id": "service-resolver",
+      "reason": "관리자가 승인한 주문 PK namespace."
+    },
+    {
+      "decision_id": "link-order-log", "revision_id": "link-order-log-v1",
+      "predicate": "IDENTIFIES", "status": "ACCEPTED", "method": "LOOKUP",
+      "rule_version": "mapping-order-1",
+      "subject": {"namespace": "payment-log.order_id", "value": "O-123"},
+      "object": {"entity_id": "entity-order-123"},
+      "evidence_revision_ids": ["rev-db-snapshot-v1", "rev-payment-failed-v1", "rev-payment-success-v1"],
+      "recorded_at": "2026-10-20T01:21:00Z", "actor_id": "service-resolver",
+      "reason": "승인된 원천 간 주문 ID 대응 규칙. 문자열의 우연한 일치와 구분."
+    },
+    {
+      "decision_id": "link-request77", "revision_id": "link-request77-v1",
+      "predicate": "IDENTIFIES", "status": "ACCEPTED", "method": "EXACT_KEY",
+      "rule_version": "mapping-request-1",
+      "subject": {"namespace": "payment-log.request_id", "value": "R-77"},
+      "object": {"entity_id": "entity-request-77"},
+      "evidence_revision_ids": ["rev-payment-failed-v1"],
+      "recorded_at": "2026-10-20T01:21:00Z", "actor_id": "service-resolver",
+      "reason": "결제 요청 namespace."
+    },
+    {
+      "decision_id": "link-request78", "revision_id": "link-request78-v1",
+      "predicate": "IDENTIFIES", "status": "ACCEPTED", "method": "EXACT_KEY",
+      "rule_version": "mapping-request-1",
+      "subject": {"namespace": "payment-log.request_id", "value": "R-78"},
+      "object": {"entity_id": "entity-request-78"},
+      "evidence_revision_ids": ["rev-payment-success-v1"],
+      "recorded_at": "2026-10-20T01:21:00Z", "actor_id": "service-resolver",
+      "reason": "결제 요청 namespace."
+    },
+    {
+      "decision_id": "link-request-order", "revision_id": "link-request-order-v1",
+      "predicate": "BELONGS_TO", "status": "ACCEPTED", "method": "EXPLICIT_REFERENCE",
+      "rule_version": "mapping-request-1",
+      "subject": {"entity_id": "entity-request-77"},
+      "object": {"entity_id": "entity-order-123"},
+      "evidence_revision_ids": ["rev-payment-failed-v1"],
+      "recorded_at": "2026-10-20T01:21:00Z", "actor_id": "service-resolver",
+      "reason": "같은 로그가 request_id와 order_id를 명시. 두 개체 자체를 병합하지 않음."
+    },
+    {
+      "decision_id": "link-request78-order", "revision_id": "link-request78-order-v1",
+      "predicate": "BELONGS_TO", "status": "ACCEPTED", "method": "EXPLICIT_REFERENCE",
+      "rule_version": "mapping-request-1",
+      "subject": {"entity_id": "entity-request-78"},
+      "object": {"entity_id": "entity-order-123"},
+      "evidence_revision_ids": ["rev-payment-success-v1"],
+      "recorded_at": "2026-10-20T01:21:00Z", "actor_id": "service-resolver",
+      "reason": "성공 로그의 명시적 주문 참조."
+    },
+    {
+      "decision_id": "link-retry", "revision_id": "link-retry-v1",
+      "predicate": "REFERENCES", "status": "ACCEPTED", "method": "EXPLICIT_REFERENCE",
+      "rule_version": "mapping-request-1",
+      "subject": {"entity_id": "entity-request-78"},
+      "object": {"entity_id": "entity-request-77"},
+      "relation_type": "RETRY_OF",
+      "evidence_revision_ids": ["rev-payment-success-v1"],
+      "recorded_at": "2026-10-20T01:21:00Z", "actor_id": "service-resolver",
+      "reason": "retry_of 필드가 원래 요청을 직접 참조."
+    }
+  ],
+  "unresolved_relations": [
+    {
+      "subject_revision_id": "rev-git-commit-v1",
+      "candidate_entity_id": "entity-order-123",
+      "status": "UNSUPPORTED",
+      "reason": "같은 시간대의 코드 변경만으로 주문 실패와 인과관계를 연결할 수 없음."
+    }
+  ],
+  "edition": {
+    "edition_id": "edition-1",
+    "input_manifest_id": "input-manifest-1",
+    "rule_versions": ["mapping-order-1", "mapping-request-1"],
+    "source_checkpoint_vector": {"source-erp": "run-2", "source-payment-log": "upload-log-1:record:2", "source-git-payment": "repository-scan-1"},
+    "project_revision": 46,
+    "record_revision_ids": [
+      "rev-db-snapshot-v1", "rev-order-created-marker-v1", "rev-payment-failed-v1",
+      "rev-payment-success-v1", "rev-git-commit-v1", "rev-order-poll-difference-v1"
+    ],
+    "coverage_status": "PARTIAL",
+    "coverage_reason": "DB 최초 관측 이전 변경과 polling 사이의 중간 변경은 복원되지 않음."
+  },
+  "taxonomy": {
+    "version_id": "taxonomy-1",
+    "labels": [
+      {"id": "payment.failed", "target_types": ["EVENT"], "value_type": "BOOLEAN"},
+      {"id": "payment.delay", "target_types": ["INTERVAL"], "value_type": "BOOLEAN"},
+      {"id": "payment.recovered_after_retry", "target_types": ["SEQUENCE"], "value_type": "BOOLEAN"}
+    ]
+  },
+  "annotations": [
+    {
+      "annotation_id": "annotation-1",
+      "revision_id": "annotation-rev-1",
+      "taxonomy_version_id": "taxonomy-1",
+      "label_id": "payment.failed",
+      "value": true,
+      "target": {"type": "EVENT", "record_id": "record-payment-failed", "revision_id": "rev-payment-failed-v1"},
+      "status_projection": "APPROVED",
+      "approval_event_id": "event-annotation-approved",
+      "author_id": "user-labeler",
+      "reviewer_id": "user-reviewer"
+    }
+  ],
+  "annotation_proposals": [
+    {
+      "proposal_id": "proposal-interval",
+      "rule_version": "label-rule-delay-1",
+      "taxonomy_version_id": "taxonomy-1",
+      "label_id": "payment.delay",
+      "value": true,
+      "status": "PROPOSED",
+      "target": {
+        "type": "INTERVAL", "entity_id": "entity-order-123", "edition_id": "edition-1",
+        "axis": "SOURCE_TIME", "from": "2026-10-20T01:02:00Z", "to": "2026-10-20T01:05:00Z",
+        "bounds": "[)", "member_revision_ids": ["rev-payment-failed-v1"]
+      },
+      "evidence_revision_ids": ["rev-payment-failed-v1", "rev-payment-success-v1"],
+      "reason": "실패부터 성공까지를 지연 구간 후보로 제안. 두 원천 timestamp의 정확성은 미검증."
+    },
+    {
+      "proposal_id": "proposal-sequence",
+      "rule_version": "label-rule-retry-1",
+      "taxonomy_version_id": "taxonomy-1",
+      "label_id": "payment.recovered_after_retry",
+      "value": true,
+      "status": "PROPOSED",
+      "target": {
+        "type": "SEQUENCE", "entity_id": "entity-order-123", "edition_id": "edition-1",
+        "order_basis": "EXPLICIT_RELATION",
+        "member_revision_ids": ["rev-payment-failed-v1", "rev-payment-success-v1"]
+      },
+      "evidence_link_revision_ids": ["link-retry-v1"],
+      "reason": "retry_of 참조로 요청 간 순서를 연결한 뒤 사람이 검수할 후보."
+    }
+  ],
+  "dataset_manifest_excerpt": {
+    "dataset_id": "dataset-payment",
+    "version_id": "dataset-payment-v1",
+    "edition_id": "edition-1",
+    "project_revision": 46,
+    "record_revision_ids": ["rev-payment-failed-v1"],
+    "annotation_revision_ids": ["annotation-rev-1"],
+    "approval_event_ids": ["event-annotation-approved"],
+    "taxonomy_version_id": "taxonomy-1",
+    "link_revision_ids": ["link-order-log-v1", "link-request77-v1", "link-request-order-v1"],
+    "raw_ids": ["raw-log-failure"],
+    "export_format_version": "jsonl-1",
+    "note": "발행 manifest의 일부를 보여주는 예시. 실제 발행에는 code digest와 모든 참조 manifest 및 object checksum을 고정한다."
+  }
+}

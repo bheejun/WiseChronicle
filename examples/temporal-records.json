@@ -1,0 +1,271 @@
+[
+  {
+    "schema_version": "1.0",
+    "record_id": "record-db-snapshot",
+    "revision_id": "rev-db-snapshot-v1",
+    "project_id": "project-demo",
+    "origin": "EXTERNAL",
+    "kind": "STATE_SNAPSHOT",
+    "event_type": "order.state_observed",
+    "operation": "OBSERVE",
+    "source": {
+      "id": "source-erp", "type": "POSTGRESQL", "generation": "db-epoch-1",
+      "native_record_key": "run-1:public.orders:O-123",
+      "locator": {"table": "public.orders", "primary_key": {"id": "O-123"}, "collection_run_id": "run-1"}
+    },
+    "time": {"shape": "INSTANT", "basis": "OBSERVATION", "precision": "SECOND", "at": "2026-10-20T01:10:00Z"},
+    "observed_at": "2026-10-20T01:10:00Z",
+    "recorded_at": "2026-10-20T01:10:02Z",
+    "identifiers": [{"namespace": "erp.public.orders.id", "value": "O-123", "role": "SUBJECT", "field_path": "/id"}],
+    "payload": {"state": {"id": "O-123", "status": "PAID"}, "snapshot_completeness": "SELECTED_COLUMNS"},
+    "evidence": [{"raw_id": "raw-db-1", "role": "PRIMARY"}],
+    "provenance": {
+      "method": "DIRECT", "parser_version": "db-parser-1", "pipeline_version": "pipeline-1",
+      "extraction_slot": "state", "quality_flags": ["HISTORY_BEFORE_FIRST_OBSERVATION_UNKNOWN"]
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "record_id": "record-order-created-marker",
+    "revision_id": "rev-order-created-marker-v1",
+    "project_id": "project-demo",
+    "origin": "EXTERNAL",
+    "kind": "TIME_MARKER",
+    "event_type": "order.creation_time_reported",
+    "operation": "REPORT",
+    "source": {
+      "id": "source-erp", "type": "POSTGRESQL", "generation": "db-epoch-1",
+      "native_record_key": "run-1:public.orders:O-123",
+      "locator": {"table": "public.orders", "primary_key": {"id": "O-123"}, "column": "created_at"}
+    },
+    "time": {
+      "shape": "INSTANT", "basis": "SOURCE_CREATED", "precision": "SECOND",
+      "at": "2026-10-20T01:00:00Z", "source_timezone": "Asia/Seoul", "raw_value": "2026-10-20 10:00:00"
+    },
+    "observed_at": "2026-10-20T01:10:00Z",
+    "recorded_at": "2026-10-20T01:10:02Z",
+    "identifiers": [{"namespace": "erp.public.orders.id", "value": "O-123", "role": "SUBJECT"}],
+    "payload": {"field": "created_at", "reported_value": "2026-10-20 10:00:00"},
+    "evidence": [{"raw_id": "raw-db-1", "fragment": {"json_pointer": "/created_at"}, "role": "PRIMARY"}],
+    "provenance": {
+      "method": "DIRECT", "parser_version": "db-parser-1", "pipeline_version": "pipeline-1",
+      "extraction_slot": "created_at", "quality_flags": ["HISTORICAL_STATE_NOT_AVAILABLE"]
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "record_id": "record-payment-failed",
+    "revision_id": "rev-payment-failed-v1",
+    "project_id": "project-demo",
+    "origin": "EXTERNAL",
+    "kind": "LOG_ENTRY",
+    "event_type": "payment.failure_reported",
+    "operation": "REPORT",
+    "source": {
+      "id": "source-payment-log", "type": "LOG_FILE", "generation": "upload-log-1",
+      "native_record_key": "upload-log-1:record:1",
+      "locator": {"object_key": "demo/payment.jsonl", "record_ordinal": 1}
+    },
+    "time": {
+      "shape": "INSTANT", "basis": "OCCURRED", "precision": "SECOND",
+      "at": "2026-10-20T01:02:00Z", "raw_value": "2026-10-20T10:02:00+09:00"
+    },
+    "observed_at": "2026-10-20T01:11:00Z",
+    "recorded_at": "2026-10-20T01:11:01Z",
+    "identifiers": [
+      {"namespace": "payment-log.order_id", "value": "O-123", "role": "REFERENCE"},
+      {"namespace": "payment-log.request_id", "value": "R-77", "role": "SUBJECT"}
+    ],
+    "payload": {"message": "Payment failed", "code": "GATEWAY_TIMEOUT"},
+    "evidence": [{"raw_id": "raw-log-failure", "role": "PRIMARY"}],
+    "provenance": {
+      "method": "DIRECT", "parser_version": "payment-log-parser-1", "pipeline_version": "pipeline-1",
+      "extraction_slot": "log-entry", "quality_flags": ["SOURCE_CLOCK_NOT_VERIFIED"]
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "record_id": "record-payment-success",
+    "revision_id": "rev-payment-success-v1",
+    "project_id": "project-demo",
+    "origin": "EXTERNAL",
+    "kind": "LOG_ENTRY",
+    "event_type": "payment.success_reported",
+    "operation": "REPORT",
+    "source": {
+      "id": "source-payment-log", "type": "LOG_FILE", "generation": "upload-log-1",
+      "native_record_key": "upload-log-1:record:2",
+      "locator": {"object_key": "demo/payment.jsonl", "record_ordinal": 2}
+    },
+    "time": {"shape": "INSTANT", "basis": "OCCURRED", "precision": "SECOND", "at": "2026-10-20T01:05:00Z"},
+    "observed_at": "2026-10-20T01:11:00Z",
+    "recorded_at": "2026-10-20T01:11:01Z",
+    "identifiers": [
+      {"namespace": "payment-log.order_id", "value": "O-123", "role": "REFERENCE"},
+      {"namespace": "payment-log.request_id", "value": "R-78", "role": "SUBJECT"},
+      {"namespace": "payment-log.request_id", "value": "R-77", "role": "CORRELATION", "field_path": "/retry_of"}
+    ],
+    "payload": {"message": "Payment succeeded", "retry_of": "R-77"},
+    "evidence": [{"raw_id": "raw-log-success", "role": "PRIMARY"}],
+    "provenance": {
+      "method": "DIRECT", "parser_version": "payment-log-parser-1", "pipeline_version": "pipeline-1",
+      "extraction_slot": "log-entry", "quality_flags": ["SOURCE_CLOCK_NOT_VERIFIED"]
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "record_id": "record-git-commit",
+    "revision_id": "rev-git-commit-v1",
+    "project_id": "project-demo",
+    "origin": "EXTERNAL",
+    "kind": "VCS_COMMIT",
+    "event_type": "repository.commit_observed",
+    "operation": "COMMIT",
+    "source": {
+      "id": "source-git-payment", "type": "GIT", "generation": "repository-1",
+      "native_record_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "locator": {"commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "observed_ref": "refs/heads/main"}
+    },
+    "time": {"shape": "INSTANT", "basis": "GIT_COMMITTER", "precision": "SECOND", "at": "2026-10-20T00:55:00Z"},
+    "additional_times": [{"shape": "INSTANT", "basis": "GIT_AUTHOR", "precision": "SECOND", "at": "2026-10-20T00:50:00Z"}],
+    "observed_at": "2026-10-20T01:20:00Z",
+    "recorded_at": "2026-10-20T01:20:01Z",
+    "identifiers": [
+      {"namespace": "git-payment.commit_sha", "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "role": "SUBJECT"},
+      {"namespace": "issue-tracker.issue_key", "value": "PAY-42", "role": "REFERENCE"}
+    ],
+    "payload": {"message": "PAY-42 adjust retry handling", "parents": [], "changed_paths": ["payment/RetryPolicy.java"]},
+    "evidence": [{"raw_id": "raw-git-1", "role": "PRIMARY"}],
+    "provenance": {
+      "method": "DIRECT", "parser_version": "git-parser-1", "pipeline_version": "pipeline-1",
+      "extraction_slot": "commit", "quality_flags": ["DEPLOYMENT_TIME_UNKNOWN", "ORDER_RELATION_UNPROVEN"]
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "record_id": "record-order-poll-difference",
+    "revision_id": "rev-order-poll-difference-v1",
+    "project_id": "project-demo",
+    "origin": "EXTERNAL",
+    "kind": "STATE_CHANGE",
+    "event_type": "order.state_difference_observed",
+    "operation": "UPDATE",
+    "source": {
+      "id": "source-erp", "type": "POSTGRESQL", "generation": "db-epoch-1",
+      "native_record_key": "run-2:public.orders:O-123",
+      "locator": {"table": "public.orders", "primary_key": {"id": "O-123"}, "collection_run_id": "run-2", "scan_kind": "FULL_RECONCILIATION"}
+    },
+    "time": {
+      "shape": "INTERVAL", "basis": "INFERRED_WINDOW", "precision": "SECOND",
+      "from": "2026-10-20T01:10:00Z", "to": "2026-10-20T01:20:00Z",
+      "from_inclusive": false, "to_inclusive": true
+    },
+    "observed_at": "2026-10-20T01:20:00Z",
+    "recorded_at": "2026-10-20T01:20:02Z",
+    "identifiers": [{"namespace": "erp.public.orders.id", "value": "O-123", "role": "SUBJECT"}],
+    "payload": {"before_observation": {"status": "PAID"}, "after_observation": {"status": "REFUNDED"}},
+    "evidence": [
+      {"raw_id": "raw-db-1", "role": "BEFORE"},
+      {"raw_id": "raw-db-2", "role": "AFTER"}
+    ],
+    "provenance": {
+      "method": "INFERRED", "parser_version": "db-diff-parser-1", "pipeline_version": "pipeline-1",
+      "extraction_slot": "state-difference",
+      "quality_flags": ["INTERMEDIATE_CHANGES_UNKNOWN", "EXACT_CHANGE_TIME_UNKNOWN"]
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "record_id": "event-annotation-created",
+    "revision_id": "event-annotation-created",
+    "project_id": "project-demo",
+    "origin": "PLATFORM",
+    "kind": "PLATFORM_EVENT",
+    "event_type": "AnnotationCreated",
+    "operation": "APPLY",
+    "source": {
+      "id": "source-platform", "type": "PLATFORM", "generation": "journal-1",
+      "native_record_key": "annotation-1:1",
+      "locator": {"journal": "control.platform_event"},
+      "position": {"scope": "annotation-1", "value": "1", "semantics": "AGGREGATE_VERSION"}
+    },
+    "time": {"shape": "INSTANT", "basis": "PLATFORM_ACTION", "precision": "SECOND", "at": "2026-10-20T01:31:00Z"},
+    "observed_at": "2026-10-20T01:31:00Z",
+    "recorded_at": "2026-10-20T01:31:00Z",
+    "identifiers": [{"namespace": "wisechronicle.annotation_id", "value": "annotation-1", "role": "SUBJECT"}],
+    "payload": {
+      "annotation_revision_id": "annotation-rev-1",
+      "taxonomy_version_id": "taxonomy-1",
+      "label_id": "payment.failed", "value": true,
+      "target": {"type": "EVENT", "record_id": "record-payment-failed", "revision_id": "rev-payment-failed-v1"},
+      "reason": "Gateway timeout is explicitly recorded in the source log."
+    },
+    "evidence": [{"parent_revision_id": "rev-payment-failed-v1", "role": "PRIMARY"}],
+    "provenance": {
+      "method": "SYSTEM", "parser_version": "platform-envelope-1", "pipeline_version": "platform-1",
+      "extraction_slot": "annotation-1:1", "quality_flags": []
+    },
+    "actor": {"id": "user-labeler", "type": "HUMAN"},
+    "aggregate": {"type": "Annotation", "id": "annotation-1", "version": 1},
+    "project_revision": 44,
+    "command_id": "command-create-annotation-1"
+  },
+  {
+    "schema_version": "1.0",
+    "record_id": "event-annotation-submitted",
+    "revision_id": "event-annotation-submitted",
+    "project_id": "project-demo",
+    "origin": "PLATFORM",
+    "kind": "PLATFORM_EVENT",
+    "event_type": "AnnotationSubmitted",
+    "operation": "APPLY",
+    "source": {
+      "id": "source-platform", "type": "PLATFORM", "generation": "journal-1",
+      "native_record_key": "annotation-1:2", "locator": {"journal": "control.platform_event"},
+      "position": {"scope": "annotation-1", "value": "2", "semantics": "AGGREGATE_VERSION"}
+    },
+    "time": {"shape": "INSTANT", "basis": "PLATFORM_ACTION", "precision": "SECOND", "at": "2026-10-20T01:32:00Z"},
+    "observed_at": "2026-10-20T01:32:00Z",
+    "recorded_at": "2026-10-20T01:32:00Z",
+    "identifiers": [{"namespace": "wisechronicle.annotation_id", "value": "annotation-1", "role": "SUBJECT"}],
+    "payload": {"annotation_revision_id": "annotation-rev-1"},
+    "evidence": [{"parent_revision_id": "event-annotation-created", "role": "PRIMARY"}],
+    "provenance": {
+      "method": "SYSTEM", "parser_version": "platform-envelope-1", "pipeline_version": "platform-1",
+      "extraction_slot": "annotation-1:2", "quality_flags": []
+    },
+    "actor": {"id": "user-labeler", "type": "HUMAN"},
+    "aggregate": {"type": "Annotation", "id": "annotation-1", "version": 2},
+    "project_revision": 45,
+    "command_id": "command-submit-annotation-1"
+  },
+  {
+    "schema_version": "1.0",
+    "record_id": "event-annotation-approved",
+    "revision_id": "event-annotation-approved",
+    "project_id": "project-demo",
+    "origin": "PLATFORM",
+    "kind": "PLATFORM_EVENT",
+    "event_type": "AnnotationApproved",
+    "operation": "APPLY",
+    "source": {
+      "id": "source-platform", "type": "PLATFORM", "generation": "journal-1",
+      "native_record_key": "annotation-1:3", "locator": {"journal": "control.platform_event"},
+      "position": {"scope": "annotation-1", "value": "3", "semantics": "AGGREGATE_VERSION"}
+    },
+    "time": {"shape": "INSTANT", "basis": "PLATFORM_ACTION", "precision": "SECOND", "at": "2026-10-20T01:33:00Z"},
+    "observed_at": "2026-10-20T01:33:00Z",
+    "recorded_at": "2026-10-20T01:33:00Z",
+    "identifiers": [{"namespace": "wisechronicle.annotation_id", "value": "annotation-1", "role": "SUBJECT"}],
+    "payload": {"annotation_revision_id": "annotation-rev-1", "reason": "Source evidence reviewed."},
+    "evidence": [{"parent_revision_id": "event-annotation-submitted", "role": "PRIMARY"}],
+    "provenance": {
+      "method": "SYSTEM", "parser_version": "platform-envelope-1", "pipeline_version": "platform-1",
+      "extraction_slot": "annotation-1:3", "quality_flags": []
+    },
+    "actor": {"id": "user-reviewer", "type": "HUMAN"},
+    "aggregate": {"type": "Annotation", "id": "annotation-1", "version": 3},
+    "project_revision": 46,
+    "command_id": "command-approve-annotation-1"
+  }
+]

@@ -1,0 +1,14 @@
+node_modules/
+dist/
+target/
+.tools/
+.local/
+.env
+.env.*
+!.env.example
+*.log
+*.pid
+.idea/
+*.iml
+fixtures/git/
+*.tsbuildinfo

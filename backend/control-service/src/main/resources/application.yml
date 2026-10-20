@@ -1,0 +1,72 @@
+server:
+  port: ${PORT:8081}
+  address: ${BIND_ADDRESS:127.0.0.1}
+spring:
+  task:
+    scheduling:
+      pool:
+        size: 4
+  application:
+    name: control-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://127.0.0.1:55433/wc_control}
+    username: ${DB_USER:wc_control}
+    password: ${DB_PASSWORD:local-control}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:6}
+      minimum-idle: 1
+  flyway:
+    locations: classpath:db/migration
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:127.0.0.1:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.block.ms: 5000
+        delivery.timeout.ms: 30000
+        request.timeout.ms: 10000
+        compression.type: lz4
+    consumer:
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      max-poll-records: 5
+    listener:
+      ack-mode: record
+      concurrency: ${KAFKA_CONCURRENCY:2}
+  servlet:
+    multipart:
+      max-file-size: 100MB
+      max-request-size: 101MB
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+wc:
+  api-key: ${WC_API_KEY:local-development-key}
+  outbox:
+    enabled: ${OUTBOX_ENABLED:true}
+  storage:
+    mode: ${STORAGE_MODE:filesystem}
+    root: ${RAW_STORAGE_ROOT:../.local/raw}
+    bucket: ${S3_BUCKET:wisechronicle}
+    endpoint: ${S3_ENDPOINT:}
+  control-url: ${CONTROL_URL:http://127.0.0.1:8081}
+  raw-topics: ${RAW_TOPICS:wc.raw.log.v1,wc.raw.csv.v1,wc.raw.db.v1,wc.raw.git.v1}
+  collector:
+    enabled: ${COLLECTOR_ENABLED:true}
+    types: ${COLLECTOR_TYPES:LOG_FILE,CSV,POSTGRESQL,GIT}
+  source-db:
+    url: ${SOURCE_DB_URL:jdbc:postgresql://127.0.0.1:55433/wc_fixture}
+    username: ${SOURCE_DB_USER:wc_reader}
+    password: ${SOURCE_DB_PASSWORD:local-reader}
+  git-repository: ${GIT_REPOSITORY:../fixtures/git}

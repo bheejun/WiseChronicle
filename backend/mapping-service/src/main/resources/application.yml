@@ -1,0 +1,39 @@
+server:
+  port: ${PORT:8084}
+  address: ${BIND_ADDRESS:127.0.0.1}
+spring:
+  application:
+    name: mapping-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://127.0.0.1:55433/wc_mapping}
+    username: ${DB_USER:wc_mapping}
+    password: ${DB_PASSWORD:local-mapping}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:6}
+      minimum-idle: 1
+  flyway:
+    locations: classpath:db/migration
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:127.0.0.1:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.block.ms: 5000
+        delivery.timeout.ms: 30000
+        request.timeout.ms: 10000
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+wc:
+  api-key: ${WC_API_KEY:local-development-key}
+  history-url: ${HISTORY_URL:http://127.0.0.1:8083}
+  outbox:
+    enabled: ${OUTBOX_ENABLED:true}
+  storage:
+    mode: filesystem
+    root: ${RAW_STORAGE_ROOT:../.local/raw}

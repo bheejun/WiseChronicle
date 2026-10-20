@@ -1,0 +1,3 @@
+{"timestamp":"2026-10-20T10:02:00+09:00","order_id":"O-123","request_id":"R-77","event_type":"payment.failure_reported","message":"Payment failed","code":"GATEWAY_TIMEOUT"}
+{"timestamp":"2026-10-20T10:05:00+09:00","order_id":"O-123","request_id":"R-78","retry_of":"R-77","event_type":"payment.success_reported","message":"Payment succeeded"}
+{"order_id":"O-124","message":"An observation without a timestamp"}

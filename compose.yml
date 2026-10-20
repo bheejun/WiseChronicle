@@ -1,0 +1,145 @@
+name: wisechronicle
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: local-postgres
+    ports: ["127.0.0.1:55433:5432"]
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/001-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  kafka:
+    image: apache/kafka:4.2.2
+    ports: ["127.0.0.1:9092:9092"]
+    environment:
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:29092,EXTERNAL://:9092,CONTROLLER://:29093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,EXTERNAL://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:29093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes: ["kafka-data:/var/lib/kafka/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:29092 --list"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+  control:
+    profiles: [apps]
+    build: {context: ./backend, args: {SERVICE: control-service}}
+    environment:
+      BIND_ADDRESS: 0.0.0.0
+      DB_URL: jdbc:postgresql://postgres:5432/wc_control
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      WC_API_KEY: ${WC_API_KEY:-local-development-key}
+    ports: ["127.0.0.1:8081:8081"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+  ingestion:
+    profiles: [apps]
+    build: {context: ./backend, args: {SERVICE: ingestion-service}}
+    environment: &ingestion-env
+      BIND_ADDRESS: 0.0.0.0
+      DB_URL: jdbc:postgresql://postgres:5432/wc_ingestion
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      CONTROL_URL: http://control:8081
+      WC_API_KEY: ${WC_API_KEY:-local-development-key}
+      COLLECTOR_ENABLED: "false"
+      RAW_STORAGE_ROOT: /data/raw
+      SOURCE_DB_URL: jdbc:postgresql://postgres:5432/wc_fixture
+      GIT_REPOSITORY: /data/git
+    volumes: ["raw-data:/data/raw", "./fixtures/git:/data/git:ro"]
+    ports: ["127.0.0.1:8082:8082"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+  collector-files:
+    profiles: [apps]
+    build: {context: ./backend, args: {SERVICE: ingestion-service}}
+    environment:
+      <<: *ingestion-env
+      COLLECTOR_ENABLED: "true"
+      COLLECTOR_TYPES: LOG_FILE,CSV,GIT
+    volumes: ["raw-data:/data/raw", "./fixtures/git:/data/git:ro"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+  collector-db:
+    profiles: [apps]
+    build: {context: ./backend, args: {SERVICE: ingestion-service}}
+    environment:
+      <<: *ingestion-env
+      COLLECTOR_ENABLED: "true"
+      COLLECTOR_TYPES: POSTGRESQL
+    volumes: ["raw-data:/data/raw"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+  history:
+    profiles: [apps]
+    build: {context: ./backend, args: {SERVICE: history-service}}
+    environment:
+      BIND_ADDRESS: 0.0.0.0
+      DB_URL: jdbc:postgresql://postgres:5432/wc_history
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      RAW_STORAGE_ROOT: /data/raw
+      NORMALIZER_ENABLED: "false"
+      WC_API_KEY: ${WC_API_KEY:-local-development-key}
+    volumes: ["raw-data:/data/raw"]
+    ports: ["127.0.0.1:8083:8083"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+  normalizer:
+    profiles: [apps]
+    build: {context: ./backend, args: {SERVICE: history-service}}
+    environment:
+      BIND_ADDRESS: 0.0.0.0
+      DB_URL: jdbc:postgresql://postgres:5432/wc_history
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      RAW_STORAGE_ROOT: /data/raw
+      NORMALIZER_ENABLED: "true"
+      WC_API_KEY: ${WC_API_KEY:-local-development-key}
+    volumes: ["raw-data:/data/raw"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+  mapping:
+    profiles: [apps]
+    build: {context: ./backend, args: {SERVICE: mapping-service}}
+    environment:
+      BIND_ADDRESS: 0.0.0.0
+      DB_URL: jdbc:postgresql://postgres:5432/wc_mapping
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      HISTORY_URL: http://history:8083
+      WC_API_KEY: ${WC_API_KEY:-local-development-key}
+    ports: ["127.0.0.1:8084:8084"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+  web:
+    profiles: [apps]
+    build: ./frontend
+    ports: ["127.0.0.1:5174:80"]
+    environment:
+      WC_API_KEY: ${WC_API_KEY:-local-development-key}
+    depends_on: [control,ingestion,history,mapping]
+volumes:
+  postgres-data:
+  kafka-data:
+  raw-data:
