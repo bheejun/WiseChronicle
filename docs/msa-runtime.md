@@ -1,6 +1,6 @@
 # WiseChronicle 1차 구현: 서비스 경계와 실행 설계
 
-2026-10-21. 코드 기준 구현 범위다. 대상 매핑 제안·승인·거절·철회를 포함한다. 라벨링을 포함한 전체 목표는 `mvp-architecture.md`에 있다.
+2026-10-21. 코드 기준 구현 범위다. 대상 매핑 제안·승인·거절·철회, 승인 대상 통합 타임라인, 기록 단위 라벨 적용·철회를 포함한다. 세부 API와 판단 보존 규칙은 [대상 타임라인·라벨링](entity-labeling.md), 전체 목표는 `mvp-architecture.md`에 있다.
 
 ## 1. 서비스는 업무 책임으로, 워커는 부하 유형으로 분리
 
@@ -39,7 +39,8 @@ flowchart LR
 | ingestion | 수집 요청, 원본 배치, checkpoint, 수집 저널 / `wc_ingestion` | API, 파일 워커, DB 워커, 필요 시 Git 워커 |
 | history | 정규화, 이력 버전, 조회 snapshot, quarantine / `wc_history` | 조회 API와 Kafka normalizer |
 | mapping | 대상 연결 제안·판단·식별 해석 / `wc_mapping` | 명령·조회 API와 outbox relay |
-| 향후 labeling | 라벨·검수 / 소유 DB | 명령 API 및 이벤트 projection |
+| 현재 labeling | mapping-service / wc_mapping | 기록 단위 라벨 명령·불변 판단·저널, 매핑과 원자적 유효성 검사 |
+| 향후 labeling 분리 | 라벨·검수 / 소유 DB | 독립 검수 워크플로와 승인 버전 확인 프로토콜 마련 후 분리 |
 
 네 서비스의 소스는 하나의 Maven 저장소에 있다. 서비스 사이에서 DB JOIN이나 다른 서비스 테이블 직접 접근은 없다. ingestion이 control API로 원천 설정을 받아 **작업에 설정 snapshot을 저장**한다. 워커는 해당 설정을 읽어 수집한다. mapping은 history API에서 불변 기록과 체크섬 검증된 원본을 확인하며, 이 네트워크 작업은 결정 transaction 전에 끝낸다.
 
@@ -112,7 +113,7 @@ Kafka는 원문 검색 DB가 아니다. 기간·대상 조회는 history DB에�
 | payload / evidence | 기록 내용 / 원본 raw ID 또는 부모 revision |
 | provenance | 파서·파이프라인 버전, 추출 위치, 품질 표시 |
 
-DB `orders.id=O-123`, JSONL `order_id=O-123`, CSV `order_id=O-123`을 식별자로 기록한다. mapping은 **project + source instance + namespace + value**를 식별 범위로 사용한다. 같은 이름공간과 값이라도 서로 다른 원천이면 별도이며, 승인 전에는 연결되지 않는다. 현재는 DB 식별자 하나를 기준 대상으로 삼아 로그 식별자와 값별 수동 매핑을 한다. 시간 범위, 대상 병합/분할, 자동 매핑 규칙, 라벨 scope는 후속이다.
+DB `orders.id=O-123`, JSONL `order_id=O-123`, CSV `order_id=O-123`을 식별자로 기록한다. mapping은 **project + source instance + namespace + value**를 식별 범위로 사용한다. 같은 이름공간과 값이라도 서로 다른 원천이면 별도이며, 승인 전에는 연결되지 않는다. 현재는 DB 식별자 하나를 기준 대상으로 삼아 로그 식별자와 값별 수동 매핑을 한다. 승인 대상별 타임라인과 기록 선택 라벨링을 지원한다. 시간 범위, 대상 병합/분할, 자동 매핑 규칙, 구간/흐름 라벨은 후속이다.
 
 시간이 같다는 이유로 같은 사건이라고 연결하지 않는다. Git commit 시각은 배포 시각이 아니며, DB 현재 행을 `created_at` 시점의 상태로 소급하지 않는다.
 

@@ -26,7 +26,7 @@ public class HistoryController {
                 db.update("INSERT INTO snapshot_batch SELECT ?,batch_id FROM accepted_batch WHERE project_id=?",finalId,project);
             });
         }
-        var snapshots=db.queryForList("SELECT * FROM read_snapshot WHERE snapshot_id=? AND project_id=? AND source_id=? AND expires_at>now()",snapshotId,project,source);
+        var snapshots=db.queryForList("SELECT * FROM read_snapshot WHERE snapshot_id=? AND project_id=? AND source_id=? AND query_hash='' AND expires_at>now()",snapshotId,project,source);
         ApiException.require(!snapshots.isEmpty(),410,"Timeline snapshot expired or does not match this query");
         String afterTime="0001-01-01T00:00:00Z";long afterSequence=0;
         if(!cursor.isBlank()) {

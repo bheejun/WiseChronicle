@@ -4,6 +4,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { Activity, ArrowUpRight, Check, ChevronRight, Clock3, Database, FileText, GitBranch, Layers3, Plus, RefreshCw, Upload, X, Menu, AlertCircle, Link2 } from 'lucide-react'
 import { api, command } from './api'
 import MappingWorkbench from './MappingWorkbench'
+import EntityWorkbench from './EntityWorkbench'
 
 type Project = { project_id: string; name: string; revision: number }
 type Source = { source_id: string; name: string; type: string; config: Record<string, unknown> }
@@ -15,7 +16,7 @@ type Event = {
   provenance: { quality_flags: string[] }; project_revision?: number
 }
 type Page = { snapshot_id: string; items: Event[]; next_cursor: string }
-type Tab = 'timeline' | 'sources' | 'journal' | 'mappings'
+type Tab = 'timeline' | 'sources' | 'journal' | 'mappings' | 'entities'
 const label: Record<string, string> = { LOG_FILE: '로그 파일', CSV: 'CSV', POSTGRESQL: 'PostgreSQL', GIT: 'Git', PLATFORM: '플랫폼' }
 const kind: Record<string, string> = { LOG_ENTRY: '로그', STATE_SNAPSHOT: '관측 상태', TIME_MARKER: '시각 정보', VCS_COMMIT: '커밋', PLATFORM_EVENT: '플랫폼 이벤트' }
 const jobLabel: Record<string, string> = { PENDING: '대기', RUNNING: '수집 중', COMPLETED: '수집 완료', FAILED: '실패' }
@@ -26,6 +27,7 @@ export default function App() {
   const client = useQueryClient()
   const [project, setProject] = useState('')
   const [tab, setTab] = useState<Tab>('timeline')
+  const [entitySelection, setEntitySelection] = useState('')
   const [filter, setFilter] = useState('')
   const [selected, setSelected] = useState<Event | null>(null)
   const [dialog, setDialog] = useState<'project' | 'source' | 'upload' | null>(null)
@@ -33,7 +35,7 @@ export default function App() {
   const [notice, setNotice] = useState('')
   const projects = useQuery({ queryKey: ['projects'], queryFn: () => api<Project[]>('/projects') })
   useEffect(() => { if (!project && projects.data?.length) setProject(projects.data[0].project_id) }, [project, projects.data])
-  useEffect(() => { setFilter(''); setSelected(null) }, [project])
+  useEffect(() => { setFilter(''); setSelected(null); setEntitySelection('') }, [project])
   const base = `/projects/${project}`
   const sources = useQuery({ queryKey: ['sources', project], queryFn: () => api<Source[]>(base + '/sources'), enabled: !!project })
   const jobs = useQuery({ queryKey: ['jobs', project], queryFn: () => api<Job[]>(base + '/jobs'), enabled: !!project, refetchInterval: 4000 })
@@ -47,8 +49,8 @@ export default function App() {
   const journal = useQuery({
     queryKey: ['journal', project], enabled: !!project && tab === 'journal', refetchInterval: 5000,
     queryFn: async () => {
-      const [control, ingestion, mapping] = await Promise.all([api<Event[]>(base + '/platform-events'), api<Event[]>(base + '/collection-events'), api<Event[]>(base + '/mapping-events')])
-      return [...control, ...ingestion, ...mapping].sort((a, b) => b.recorded_at.localeCompare(a.recorded_at))
+      const [control, ingestion, mapping, annotation] = await Promise.all([api<Event[]>(base + '/platform-events'), api<Event[]>(base + '/collection-events'), api<Event[]>(base + '/mapping-events'), api<Event[]>(base + '/annotation-events')])
+      return [...control, ...ingestion, ...mapping, ...annotation].sort((a, b) => b.recorded_at.localeCompare(a.recorded_at))
     },
   })
   const evidence = useQuery({
@@ -71,14 +73,14 @@ export default function App() {
       <div className="workspace-label">WORKSPACE</div>
       <div className="workspace-select"><span className="workspace-avatar">{current?.name.slice(0, 1) || 'W'}</span><select aria-label="프로젝트 선택" value={project} onChange={e => setProject(e.target.value)}><option value="">프로젝트 선택</option>{projects.data?.map(p => <option key={p.project_id} value={p.project_id}>{p.name}</option>)}</select></div>
       <button className="new-project" onClick={() => setDialog('project')}><Plus size={14} /> 프로젝트 만들기</button>
-      <nav>{([{ id: 'timeline', title: '이력 타임라인', icon: <Activity size={18} /> }, { id: 'sources', title: '데이터 원천', icon: <Database size={18} /> }, { id: 'mappings', title: '대상 매핑', icon: <Link2 size={18} /> }, { id: 'journal', title: '플랫폼 저널', icon: <Clock3 size={18} /> }] as const).map(item => <button key={item.id} className={tab === item.id ? 'active' : ''} onClick={() => { setTab(item.id); setMobileNav(false); setSelected(null) }}>{item.icon}{item.title}{item.id === 'sources' && <span className="nav-count">{sources.data?.length || 0}</span>}</button>)}</nav>
+      <nav>{([{ id: 'timeline', title: '이력 타임라인', icon: <Activity size={18} /> }, { id: 'sources', title: '데이터 원천', icon: <Database size={18} /> }, { id: 'mappings', title: '대상 매핑', icon: <Link2 size={18} /> }, { id: 'entities', title: '대상 타임라인 · 라벨', icon: <Layers3 size={18} /> }, { id: 'journal', title: '플랫폼 저널', icon: <Clock3 size={18} /> }] as const).map(item => <button key={item.id} className={tab === item.id ? 'active' : ''} onClick={() => { setTab(item.id); setMobileNav(false); setSelected(null) }}>{item.icon}{item.title}{item.id === 'sources' && <span className="nav-count">{sources.data?.length || 0}</span>}</button>)}</nav>
       <div className="sidebar-note"><span className="tiny-dot" />기록에서 맥락으로<p>원본의 흔적을 연결하고<br />판단의 과정을 남깁니다.</p></div>
       <div className="sidebar-bottom"><span className="avatar">WC</span><div>로컬 개발 워크스페이스<small>Foundation · v0.1</small></div></div>
     </aside>
     <div className="body">
       <header className="topbar"><button className="icon-button mobile-menu" aria-label="메뉴 열기" onClick={() => setMobileNav(!mobileNav)}><Menu size={20} /></button><span>워크스페이스</span><ChevronRight size={14} /><strong>{current?.name || '시작하기'}</strong><span className="topbar-right"><span className="environment">LOCAL</span><span className="avatar small">WC</span></span></header>
       <main>
-        <div className="page-heading"><div className="eyebrow">YOUR DATA, IN CONTEXT</div><div className="heading-line"><div><h1>{tab === 'timeline' ? '흩어진 기록, 하나의 흐름.' : tab === 'sources' ? '데이터가 시작되는 곳.' : tab === 'mappings' ? '연결에는 근거가 필요합니다.' : '판단에도 이력이 있습니다.'}</h1><p>{tab === 'timeline' ? '여러 원천의 기록을 시간순으로 탐색하고 원본 근거를 확인하세요.' : tab === 'sources' ? '원천을 연결하고 보유한 이력을 가져오세요.' : tab === 'mappings' ? 'DB와 로그의 식별자를 연결하고 원본을 확인해 승인하세요.' : '프로젝트 설정과 수집·연결 판단의 변경을 확인하세요.'}</p></div><div className="heading-actions"><button className="secondary" onClick={refresh}><RefreshCw size={15} />새로고침</button><button className="primary" onClick={() => setDialog(project ? 'source' : 'project')}><Plus size={16} />{project ? '원천 연결' : '프로젝트 만들기'}</button></div></div></div>
+        <div className="page-heading"><div className="eyebrow">YOUR DATA, IN CONTEXT</div><div className="heading-line"><div><h1>{tab === 'timeline' ? '흩어진 기록, 하나의 흐름.' : tab === 'sources' ? '데이터가 시작되는 곳.' : tab === 'mappings' ? '연결에는 근거가 필요합니다.' : tab === 'entities' ? '하나의 대상, 연결된 기록.' : '판단에도 이력이 있습니다.'}</h1><p>{tab === 'timeline' ? '여러 원천의 기록을 시간순으로 탐색하고 원본 근거를 확인하세요.' : tab === 'sources' ? '원천을 연결하고 보유한 이력을 가져오세요.' : tab === 'mappings' ? 'DB와 로그의 식별자를 연결하고 원본을 확인해 승인하세요.' : tab === 'entities' ? '승인된 연결로 이력을 모으고 근거를 남겨 라벨링하세요.' : '프로젝트 설정과 수집·연결·라벨 판단의 변경을 확인하세요.'}</p></div><div className="heading-actions"><button className="secondary" onClick={refresh}><RefreshCw size={15} />새로고침</button><button className="primary" onClick={() => setDialog(project ? 'source' : 'project')}><Plus size={16} />{project ? '원천 연결' : '프로젝트 만들기'}</button></div></div></div>
         {notice && <div className="notice" role="status">{notice}<button className="icon-button" onClick={() => setNotice('')} aria-label="알림 닫기"><X size={15} /></button></div>}
         {error && <div className="error" role="alert"><AlertCircle size={18} />{error.message}. 로컬 서비스가 실행 중인지 확인해 주세요.</div>}
         <section className="stats" aria-label="수집 현황">
@@ -102,7 +104,8 @@ export default function App() {
           <section className="workbench"><div className="section-toolbar"><h2>수집 작업</h2><span className="caption">수집 완료 후 이력 생성이 이어집니다</span></div><div className="table-scroll"><table><thead><tr><th>원천</th><th>유형</th><th>상태</th><th>수집한 기록</th><th>작업 ID</th></tr></thead><tbody>{jobs.data?.map(job => <tr key={job.job_id}><td><strong>{job.source_id}</strong>{job.error && <small className="job-error">{job.error}</small>}</td><td>{label[job.source_type]}</td><td><span className={'status ' + job.status.toLowerCase()}>{job.status === 'COMPLETED' && <Check size={12} />}{jobLabel[job.status]}</span></td><td>{job.accepted_count.toLocaleString()}</td><td><code>{job.job_id.slice(0, 8)}</code></td></tr>)}</tbody></table>{!jobs.data?.length && <div className="empty compact">아직 수집 작업이 없습니다.</div>}</div></section>
         </>}
         {project && tab === 'journal' && <section className="workbench"><div className="section-toolbar"><h2>플랫폼 이벤트</h2><span className="caption">서비스별 저널 · 표시 시각 순서</span></div><div className="journal-list">{journal.isLoading ? <div className="empty">저널을 불러오는 중…</div> : journal.data?.map(event => <details key={event.record_id}><summary><span className="journal-mark"><Clock3 size={16} /></span><strong>{event.event_type}</strong><span className="caption">{event.source.id} · #{event.project_revision}</span><time>{stamp(event.recorded_at)}</time></summary><pre>{JSON.stringify(event, null, 2)}</pre></details>)}{journal.data?.length === 0 && <div className="empty">기록된 플랫폼 이벤트가 없습니다.</div>}</div></section>}
-        {project && tab === 'mappings' && <MappingWorkbench key={project} project={project} sources={sources.data || []} />}
+        {project && tab === 'mappings' && <MappingWorkbench key={project} project={project} sources={sources.data || []} openEntity={id => { setEntitySelection(id); setTab('entities') }} />}
+        {project && tab === 'entities' && <EntityWorkbench key={project} project={project} sources={sources.data || []} initialEntity={entitySelection} />}
         <footer className="page-footer">WiseChronicle <span>모든 해석은 근거에서 시작됩니다.</span></footer>
       </main>
     </div>

@@ -29,4 +29,18 @@ public class HistoryGateway {
         catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new ApiException(503,"근거 확인이 중단되었습니다."); }
         catch (Exception e) { throw new ApiException(503,"이력 서비스에 연결할 수 없습니다."); }
     }
+    public Map<String,Object> query(String project,String operation,Object body) {
+        ApiException.id(project);
+        try {
+            var request=HttpRequest.newBuilder(URI.create(base+"/api/v1/projects/"+project+"/entity-records/"+operation))
+                .timeout(Duration.ofSeconds(15)).header("X-Api-Key",key).header("Content-Type","application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(Json.write(body))).build();
+            var response=client.send(request,HttpResponse.BodyHandlers.ofString());
+            if(Set.of(400,404,409,410).contains(response.statusCode())) throw new ApiException(response.statusCode(),Json.text(Json.object(response.body()),"message","대상 이력 조회에 실패했습니다."));
+            ApiException.require(response.statusCode()==200,503,"이력 서비스에 연결할 수 없습니다.");
+            return Json.object(response.body());
+        } catch(ApiException e) { throw e; }
+        catch(InterruptedException e) { Thread.currentThread().interrupt(); throw new ApiException(503,"조회가 중단되었습니다."); }
+        catch(Exception e) { throw new ApiException(503,"이력 서비스에 연결할 수 없습니다."); }
+    }
 }

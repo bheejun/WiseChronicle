@@ -2,7 +2,7 @@ server {
     listen 80;
     root /usr/share/nginx/html;
     client_max_body_size 101m;
-    location ~ ^/api/v1/projects/[^/]+/(mappings|mapping-events|mapping-resolutions) {
+    location ~ ^/api/v1/projects/[^/]+/(mappings|mapping-events|mapping-resolutions|entities|labels|annotations|annotation-events) {
         proxy_pass http://mapping:8084;
         proxy_set_header X-Api-Key "${WC_API_KEY}";
     }

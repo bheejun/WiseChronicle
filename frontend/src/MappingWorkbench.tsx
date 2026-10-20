@@ -52,7 +52,7 @@ function useProof(project: string, selection?: Endpoint) {
   })
 }
 
-export default function MappingWorkbench({ project, sources }: { project: string; sources: Source[] }) {
+export default function MappingWorkbench({ project, sources, openEntity }: { project: string; sources: Source[]; openEntity: (id: string) => void }) {
   const client = useQueryClient()
   const base = `/projects/${encodeURIComponent(project)}`
   const [creating, setCreating] = useState(false)
@@ -96,6 +96,7 @@ export default function MappingWorkbench({ project, sources }: { project: string
       {!list.isLoading && !list.error && !rows.length && <div className="empty compact"><Link2 size={25} /><p>아직 {status ? statuses[status] + ' 상태의 ' : ''}연결이 없습니다.</p><span>DB와 로그의 식별자를 선택해 첫 연결을 제안하세요.</span></div>}
       {list.hasNextPage && <button className="load-more" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>연결 더 보기</button>}
     </section>
+    {rows.find(r => r.mapping_id === selected)?.status === 'APPROVED' && <button className="primary" onClick={() => openEntity(rows.find(r => r.mapping_id === selected)!.entity_id)}>대상 타임라인 · 라벨링 열기 <ArrowRight size={15} /></button>}
     {selected && <Review key={selected} project={project} id={selected} sources={sources} close={() => setSelected('')} changed={changed} />}
     <p className="mapping-footnote">현재 로컬 관리자 환경입니다. 결정자는 공용 API 주체로 기록됩니다. 연결 범위는 원천·이름공간·값이며, 식별자 재사용 기간에 따른 구분은 아직 지원하지 않습니다.</p>
   </div>

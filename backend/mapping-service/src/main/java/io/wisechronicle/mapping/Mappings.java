@@ -106,7 +106,7 @@ public class Mappings {
         });
     }
     private boolean exists(String sql,Object... args) { return Boolean.TRUE.equals(db.queryForObject(sql,Boolean.class,args)); }
-    private void lock(String project) {
+    void lock(String project) {
         db.update("INSERT INTO mapping_head(project_id) VALUES (?) ON CONFLICT DO NOTHING",project);
         db.queryForObject("SELECT revision FROM mapping_head WHERE project_id=? FOR UPDATE",Long.class,project);
     }

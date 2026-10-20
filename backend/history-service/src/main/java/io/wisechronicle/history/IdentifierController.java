@@ -29,7 +29,7 @@ public class IdentifierController {
         StringBuilder sql = new StringBuilder("""
             SELECT i.sequence,i.namespace,i.value,i.field_path,h.envelope
             FROM history_identifier i JOIN history_record h ON h.revision_id=i.revision_id
-            WHERE i.project_id=? AND i.source_id=? AND i.sequence>?
+            WHERE i.project_id=? AND i.source_id=? AND i.sequence>? AND h.kind IN ('STATE_SNAPSHOT','LOG_ENTRY')
             """);
         var args = new ArrayList<Object>(List.of(project,source,after));
         if (!value.isEmpty()) { sql.append(" AND md5(i.value)=md5(?) AND i.value=?"); args.add(value); args.add(value); }
