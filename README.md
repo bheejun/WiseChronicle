@@ -135,6 +135,7 @@ DB 계정은 `wc_control / local-control`, `wc_ingestion / local-ingestion`, `wc
 
 ## 설계 문서
 
+- [원격 개발 인수인계와 실행·검증·커밋 절차](docs/HANDOFF.md)
 - [실제 MSA 구조·확장 방법·API·운영 제약](docs/msa-runtime.md)
 - [라벨링을 포함한 전체 MVP 목표 설계](docs/mvp-architecture.md)
 - [공통 시계열 레코드 JSON Schema](contracts/temporal-record.schema.json)
