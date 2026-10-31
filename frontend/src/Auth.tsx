@@ -3,7 +3,16 @@ import type { FormEvent, ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Layers3, LockKeyhole } from 'lucide-react'
 import { api, ApiError, command, setCsrf } from './api'
+// auth.css still styles App's topbar account controls (.account-actions, .account-name).
 import './auth.css'
+import './ui.css'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+
+const loginShell = 'grid min-h-screen place-items-center bg-background p-6 font-sans text-foreground'
 
 export type User = { id: string; username: string; displayName: string; administrator: boolean; memberships: Record<string, string> }
 export const roleNames: Record<string, string> = { ADMIN: '관리자', ANNOTATOR: '작업자', REVIEWER: '검수자', VIEWER: '조회자', REMOVED: '접근 해제' }
@@ -37,7 +46,7 @@ export default function Auth({ children }: { children: ReactNode }) {
     return () => { clearInterval(timer); window.removeEventListener('wc-session-expired', clear); window.removeEventListener('wc-access-changed', access) }
   }, [reload, clear])
   async function logout() { await api('/auth/logout', command({})); clear() }
-  if (loading) return <div className="login-page"><p>로그인 상태를 확인하고 있습니다…</p></div>
+  if (loading) return <div data-ui="shadcn" className={loginShell}><p className="text-sm text-muted-foreground">로그인 상태를 확인하고 있습니다…</p></div>
   if (!user) return <Login ready={reload} error={error} />
   return <AuthContext.Provider value={{ user, reload, logout }}><div key={signature.current}>{children}</div></AuthContext.Provider>
 }
@@ -51,5 +60,23 @@ function Login({ ready, error: initialError }: { ready: () => Promise<void>; err
       await ready()
     } catch (e) { setError((e as Error).message) } finally { setPending(false) }
   }
-  return <main className="login-page"><section className="login-card"><div className="login-brand"><Layers3 size={28} /> WiseChronicle</div><span className="eyebrow">YOUR DATA, IN CONTEXT</span><h1>기록을 함께 읽는 공간.</h1><p>로그인하고 참여 중인 프로젝트를 이어가세요.</p><form onSubmit={submit}><label>사용자명<input name="username" required autoComplete="username" autoFocus maxLength={64} disabled={pending} /></label><label>비밀번호<input name="password" type="password" required autoComplete="current-password" disabled={pending} /></label>{(error || initialError) && <div className="error" role="alert">{error || initialError}</div>}<button className="primary" disabled={pending}><LockKeyhole size={16} />{pending ? '확인 중…' : '로그인'}</button></form><small>계정과 프로젝트 참여 권한은 관리자에게 요청하세요.</small></section></main>
+  return <main data-ui="shadcn" className={loginShell}>
+    <Card className="w-full max-w-[440px] gap-0 rounded-2xl px-6 py-7 shadow-[0_18px_60px] shadow-primary/10 sm:p-10">
+      <CardHeader className="gap-0 px-0">
+        <div className="mb-10 flex items-center gap-2.5 text-[22px] font-bold text-primary"><Layers3 size={28} /> WiseChronicle</div>
+        <span className="mb-3 text-[10px] font-bold tracking-[2px] text-muted-foreground">YOUR DATA, IN CONTEXT</span>
+        <h1 className="my-3 text-2xl font-semibold tracking-tight sm:text-[27px]">기록을 함께 읽는 공간.</h1>
+        <p className="text-sm leading-relaxed text-muted-foreground">로그인하고 참여 중인 프로젝트를 이어가세요.</p>
+      </CardHeader>
+      <CardContent className="px-0">
+        <form onSubmit={submit} className="my-6 grid gap-4">
+          <Label className="grid gap-2 text-[13px]">사용자명<Input name="username" required autoComplete="username" autoFocus maxLength={64} disabled={pending} className="text-foreground" /></Label>
+          <Label className="grid gap-2 text-[13px]">비밀번호<Input name="password" type="password" required autoComplete="current-password" disabled={pending} className="text-foreground" /></Label>
+          {(error || initialError) && <Alert variant="destructive" className="border-destructive/20 bg-destructive-surface text-xs"><AlertDescription className="text-destructive">{error || initialError}</AlertDescription></Alert>}
+          <Button disabled={pending} className="h-11 w-full"><LockKeyhole size={16} />{pending ? '확인 중…' : '로그인'}</Button>
+        </form>
+      </CardContent>
+      <CardFooter className="px-0"><small className="text-xs text-muted-foreground">계정과 프로젝트 참여 권한은 관리자에게 요청하세요.</small></CardFooter>
+    </Card>
+  </main>
 }

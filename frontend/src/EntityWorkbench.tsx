@@ -2,8 +2,16 @@ import { useEffect, useRef, useState } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Database, FileText, Link2, Plus, RefreshCw, Tags, X } from 'lucide-react'
 import { api, command } from './api'
-import './entity.css'
+import './ui.css'
 import { useAuth, usePermission } from './Auth'
+import { cn } from '@/lib/utils'
+import { Alert } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { Textarea } from '@/components/ui/textarea'
 
 type Source = { source_id: string; name: string; type: string }
 type Entity = { entity_id: string; approved_links: number; identifier: { sourceId: string; namespace: string; value: string } }
@@ -36,6 +44,22 @@ function useCommand() {
   }
 }
 
+const ErrorAlert = ({ message }: { message: string }) =>
+  <Alert variant="destructive" className="border-destructive/20 bg-destructive-surface text-xs">{message}</Alert>
+const Caveat = ({ children }: { children: string }) =>
+  <p className="my-3 rounded-md bg-warning-surface p-2.5 text-xs leading-relaxed text-warning">{children}</p>
+const Empty = ({ children }: { children: string }) => <p className="p-8 text-center text-xs leading-loose text-muted-foreground">{children}</p>
+const LoadMore = ({ children, ...props }: React.ComponentProps<typeof Button>) =>
+  <Button variant="outline" className="mt-4 w-full bg-muted text-xs text-muted-foreground" {...props}>{children}</Button>
+const StatusBadge = ({ active, children }: { active: boolean; children: string }) =>
+  <Badge className={cn('rounded-md border-0 font-medium', active ? 'bg-success-surface text-success' : 'bg-neutral-surface text-neutral')}>{children}</Badge>
+const LabelChip = ({ review, children }: { review?: boolean; children: React.ReactNode }) =>
+  <Badge className={cn('rounded-sm border-0 px-1.5 py-1 text-[10px] font-normal whitespace-normal wrap-anywhere', review ? 'bg-warning-surface text-warning' : 'bg-info-surface text-info')}>{children}</Badge>
+const Pre = ({ value }: { value: unknown }) =>
+  <pre className="m-0 max-h-80 max-w-full overflow-auto rounded-md border bg-muted p-3 font-mono text-[11px] leading-relaxed break-words whitespace-pre-wrap">{JSON.stringify(value, null, 2)}</pre>
+const fieldLabel = 'grid min-w-0 gap-2 text-xs text-muted-foreground [&>div]:w-full'
+const summaryClass = 'cursor-pointer py-2 text-[11px] text-accent-foreground'
+
 export default function EntityWorkbench({ project, sources, initialEntity = '' }: { project: string; sources: Source[]; initialEntity?: string }) {
   const [entity, setEntity] = useState(initialEntity)
   const base = `/projects/${encodeURIComponent(project)}`
@@ -46,15 +70,21 @@ export default function EntityWorkbench({ project, sources, initialEntity = '' }
   useEffect(() => { if (!entity && entities.length) setEntity(entities[0].entity_id) }, [entities, entity])
   useEffect(() => { if (initialEntity) setEntity(initialEntity) }, [initialEntity])
   const current = entities.find(e => e.entity_id === entity)
-  return <div className="entity-workspace">
-    <section className="workbench entity-picker"><div><h2><Link2 size={17} /> 대상 선택</h2><p className="caption">승인된 연결 또는 라벨 판단 이력이 있는 대상입니다.</p></div>
-      <label>대상 식별자<select aria-label="대상 식별자" value={entity} onChange={e => setEntity(e.target.value)}><option value="">대상을 선택하세요</option>
-        {entity && !current && <option value={entity}>{entity}</option>}
-        {entities.map(e => <option key={e.entity_id} value={e.entity_id}>{e.identifier.value} · {e.identifier.sourceId} · {e.identifier.namespace} ({e.approved_links}개 연결)</option>)}</select></label>
-      {list.hasNextPage && <button className="secondary" onClick={() => void list.fetchNextPage()} disabled={list.isFetchingNextPage}>대상 더 불러오기</button>}
-      {list.error && <div className="error" role="alert">{list.error.message}</div>}
-      {!list.isLoading && !list.error && !entities.length && !entity && <p className="empty compact">대상 매핑에서 DB와 로그의 연결을 먼저 승인하세요.</p>}
-    </section>
+  return <div data-ui="shadcn" className="grid gap-4 font-sans text-foreground">
+    <Card className="gap-0 overflow-hidden rounded-lg py-0 shadow-none">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-4 p-4 sm:p-5">
+        <div className="grid gap-2">
+          <CardTitle><h2 className="flex items-center gap-2 text-sm font-semibold"><Link2 className="size-4" /> 대상 선택</h2></CardTitle>
+          <CardDescription className="text-xs">승인된 연결 또는 라벨 판단 이력이 있는 대상입니다.</CardDescription>
+        </div>
+        <label className={cn(fieldLabel, 'min-w-60 flex-1 max-sm:basis-full max-sm:min-w-0')}>대상 식별자<NativeSelect aria-label="대상 식별자" className="bg-card" value={entity} onChange={e => setEntity(e.target.value)}><NativeSelectOption value="">대상을 선택하세요</NativeSelectOption>
+          {entity && !current && <NativeSelectOption value={entity}>{entity}</NativeSelectOption>}
+          {entities.map(e => <NativeSelectOption key={e.entity_id} value={e.entity_id}>{e.identifier.value} · {e.identifier.sourceId} · {e.identifier.namespace} ({e.approved_links}개 연결)</NativeSelectOption>)}</NativeSelect></label>
+        {list.hasNextPage && <Button variant="outline" onClick={() => void list.fetchNextPage()} disabled={list.isFetchingNextPage}>대상 더 불러오기</Button>}
+      </div>
+      {list.error && <div className="px-5 pb-5"><ErrorAlert message={list.error.message} /></div>}
+      {!list.isLoading && !list.error && !entities.length && !entity && <Empty>대상 매핑에서 DB와 로그의 연결을 먼저 승인하세요.</Empty>}
+    </Card>
     {entity && <EntityTimeline key={entity} project={project} entity={entity} sources={sources} title={current?.identifier.value || entity} />}
   </div>
 }
@@ -108,64 +138,79 @@ function EntityTimeline({ project, entity, sources, title }: { project: string; 
   function toggle(id: string) { apply.reset(); captureBasis(); setChosen(items => items.includes(id) ? items.filter(x => x !== id) : items.length < 100 ? [...items, id] : items) }
   const busy = apply.isPending || remove.isPending
   return <>
-    {notice && <div className="notice" role="status">{notice}<button className="icon-button" aria-label="대상 알림 닫기" onClick={() => setNotice('')}><X size={15} /></button></div>}
-    <section className="workbench">
-      <div className="section-toolbar"><div><h2>{title} <span className="count">{records.length}건 조회</span></h2><p className="caption">현재 승인된 식별자 범위의 DB·로그 기록 · 시간순</p></div><button className="secondary" disabled={busy} onClick={refresh}><RefreshCw size={14} />최신 타임라인</button></div>
-      {page && <div className="entity-connections"><strong>승인 연결 {page.mappings.length}개</strong>{page.scopes.map((s, i) => <span key={i}>{s.role === 'DATABASE' ? <Database size={12} /> : <FileText size={12} />}{sources.find(x => x.source_id === s.sourceId)?.name || s.sourceId} · {s.namespace} = {s.value}</span>)}
-        <details><summary>조회에 사용한 연결 버전</summary><pre>{JSON.stringify(page.mappings, null, 2)}</pre></details></div>}
-      {stale && <div className="error" role="alert">승인된 연결이 변경됐습니다. 현재 화면은 이전 조회 결과입니다. ‘최신 타임라인’을 눌러 다시 선택하세요.</div>}
-      {selectionStale && <div className="error" role="alert">기록을 선택한 후 조회가 갱신됐습니다. 선택을 해제한 뒤 최신 기록에서 다시 선택하세요.</div>}
-      {timeline.error && <div className="error" role="alert">{timeline.error.message} ‘최신 타임라인’으로 다시 조회하세요.</div>}
-      {page && !page.active && <div className="empty compact">현재 승인된 연결이 없습니다. 기존 라벨 판단 이력은 아래에 보존되어 있습니다.</div>}
-      <div className="entity-tools"><label>표시할 원천<select value={sourceFilter} onChange={e => setSourceFilter(e.target.value)}><option value="">모든 연결 원천</option>{Array.from(new Set(page?.scopes.map(s => s.sourceId))).map(id => <option key={id} value={id}>{sources.find(s => s.source_id === id)?.name || id}</option>)}</select></label>
-        <button className="secondary" disabled={!write || !ready || busy || !visible.length} onClick={() => { captureBasis(); setChosen(Array.from(new Set([...chosen, ...visible.map(r => r.revision_id)])).slice(0, 100)) }}>표시된 기록 선택 (최대 100)</button>
-        <button className="text-button" disabled={busy || !chosen.length} onClick={() => setChosen([])}>선택 해제 ({chosen.length})</button></div>
-      <div className={'entity-layout ' + (detail ? 'has-detail' : '')}><div>
-        {timeline.isLoading && <div className="empty compact">대상 이력을 모으고 있습니다…</div>}
-        {ready && !records.length && <div className="empty compact">승인된 식별자에 해당하는 수집 이력이 없습니다.</div>}
-        {visible.map(r => <article key={r.revision_id} className={'entity-row ' + (detail?.revision_id === r.revision_id ? 'selected' : '')}>
-          <input type="checkbox" aria-label={`${r.event_type} 기록 선택 ${r.revision_id}`} checked={chosen.includes(r.revision_id)} disabled={!write || !ready || busy || (chosen.length >= 100 && !chosen.includes(r.revision_id))} onChange={() => toggle(r.revision_id)} />
-          <button className="entity-record-button" onClick={() => setDetail(r)}><span className="entity-time">{stamp(r.time.at || r.time.from || r.observed_at)}<small>{r.time.shape === 'UNKNOWN' ? '시각 미상 · 관측 시각에 배치' : timeBasis[r.time.basis] || r.time.basis}{r.time.shape === 'INTERVAL' && ' · 날짜 구간'}</small></span>
-            <span className="entity-record-copy"><strong>{r.event_type}<span className="badge">{kinds[r.kind] || r.kind}</span></strong><span>{String(r.payload.message || r.payload.reported_value || (r.payload.state as Record<string, unknown> | undefined)?.id || r.source.id)}</span><small>{sources.find(s => s.source_id === r.source.id)?.name || r.source.id}</small>
-              <span className="entity-tags">{applied.filter(a => a.status === 'ACTIVE' && a.records.some(x => x.revision_id === r.revision_id)).map(a => <span key={a.annotation_id} className={'label-chip ' + (!a.basis_current ? 'needs-review' : '')}><Tags size={11} />{a.label_name}{!a.basis_current && ' · 근거 재검토'}</span>)}</span></span></button>
-        </article>)}
-        {timeline.hasNextPage && <button className="load-more" disabled={!ready || busy || timeline.isFetchingNextPage} onClick={() => void timeline.fetchNextPage()}>다음 기록 보기</button>}
-      </div>{detail && <aside className="entity-detail"><div className="detail-heading"><h3>기록과 원본 근거</h3><button className="icon-button" aria-label="대상 기록 상세 닫기" onClick={() => setDetail(undefined)}><X size={17} /></button></div>
-        <span className="badge">{kinds[detail.kind]}</span><h3>{detail.event_type}</h3><dl><dt>원천 시각</dt><dd>{stamp(detail.time.at || detail.time.from)}{detail.time.to && ` ~ ${stamp(detail.time.to)}`}</dd><dt>시간 의미</dt><dd>{timeBasis[detail.time.basis] || detail.time.basis}</dd><dt>관측 시각</dt><dd>{stamp(detail.observed_at)}</dd></dl>
-        {detail.kind !== 'LOG_ENTRY' && <p className="evidence-caveat">DB의 현재 관측 상태와 원천이 기록한 시각입니다. 그 과거 시점의 전체 상태를 복원한 기록은 아닙니다.</p>}
-        {detail.provenance.quality_flags.map(f => <span className="quality" key={f}>{f}</span>)}<h4>관측한 내용</h4><pre>{JSON.stringify(detail.payload, null, 2)}</pre><h4>원본</h4>
-        {evidence.error ? <div className="error" role="alert">{evidence.error.message}</div> : <pre>{evidence.data ? JSON.stringify(evidence.data.raw, null, 2) : '원본을 확인하고 있습니다…'}</pre>}
-        <code className="checksum">{evidence.data?.checksum}</code><code className="checksum">기록 버전: {detail.revision_id}</code>
-      </aside>}</div>
-      <div className="entity-label-form"><div className="entity-label-title"><h3><Tags size={17} /> 선택한 {chosen.length}개 기록 라벨링</h3><button className="text-button" disabled={!write} onClick={() => setCreatingLabel(!creatingLabel)}><Plus size={13} />라벨 만들기</button></div>
-        {creatingLabel && <LabelForm project={project} done={label => { setLabelId(label.label_id); setCreatedLabel(label); setCreatingLabel(false); void client.invalidateQueries({ queryKey: ['labels', project] }); void client.invalidateQueries({ queryKey: ['journal', project] }) }} />}
-        <form onSubmit={e => { e.preventDefault(); apply.mutate() }}><label>적용할 라벨<select required value={labelId} disabled={busy} onChange={e => { setLabelId(e.target.value); apply.reset() }}><option value="">라벨 선택</option>{catalog.map(l => <option key={l.label_id} value={l.label_id}>{l.name}</option>)}</select></label>
-          <label>판단 이유<textarea required maxLength={2000} disabled={busy} value={reason} onChange={e => { setReason(e.target.value); apply.reset() }} placeholder="어떤 근거로 이 기록에 라벨을 적용하나요?" /></label>
-          <button className="primary" disabled={!write || !ready || busy || !chosen.length || !labelId || !reason.trim()}>{apply.isPending ? '적용 중…' : `${chosen.length}개 기록에 적용`}</button></form>
-        {labels.error && <div className="error" role="alert">{labels.error.message}</div>}{apply.error && <div className="error" role="alert">{apply.error.message}</div>}
-        {labels.hasNextPage && <button className="text-button" onClick={() => void labels.fetchNextPage()}>라벨 목록 더 불러오기</button>}
-        <p className="caption">선택한 기록 버전과 승인 연결 버전을 함께 보존합니다. 조회는 15분 후 만료되며, 라벨 변경은 기존 적용을 철회하고 다시 적용합니다.</p>
+    {notice && <div role="status" className="flex items-center justify-between gap-2 rounded-md border border-info/20 bg-info-surface px-4 py-3 text-xs text-info">{notice}
+      <Button variant="ghost" size="icon-sm" aria-label="대상 알림 닫기" onClick={() => setNotice('')}><X /></Button></div>}
+    <Card className="gap-0 overflow-hidden rounded-lg py-0 shadow-none">
+      <CardHeader className="flex flex-wrap items-center justify-between gap-4 border-b px-5 py-5">
+        <div className="grid min-w-0 gap-2">
+          <CardTitle><h2 className="flex flex-wrap items-center gap-2 text-sm font-semibold wrap-anywhere">{title} <Badge className="rounded-sm border-0 bg-secondary font-medium text-accent-foreground">{records.length}건 조회</Badge></h2></CardTitle>
+          <CardDescription className="text-xs">현재 승인된 식별자 범위의 DB·로그 기록 · 시간순</CardDescription>
+        </div>
+        <Button variant="outline" disabled={busy} onClick={refresh}><RefreshCw />최신 타임라인</Button>
+      </CardHeader>
+      {page && <div className="flex flex-wrap gap-2.5 border-b px-5 py-4 text-[10px] text-muted-foreground"><strong className="self-center font-semibold">승인 연결 {page.mappings.length}개</strong>{page.scopes.map((s, i) => <span key={i} className="flex items-center gap-1.5 rounded-md border px-2 py-1.5 wrap-anywhere">{s.role === 'DATABASE' ? <Database className="size-3" /> : <FileText className="size-3" />}{sources.find(x => x.source_id === s.sourceId)?.name || s.sourceId} · {s.namespace} = {s.value}</span>)}
+        <details className="w-full"><summary className={summaryClass}>조회에 사용한 연결 버전</summary><Pre value={page.mappings} /></details></div>}
+      <div className="grid gap-2 px-5 pt-4 empty:hidden">
+        {stale && <ErrorAlert message="승인된 연결이 변경됐습니다. 현재 화면은 이전 조회 결과입니다. ‘최신 타임라인’을 눌러 다시 선택하세요." />}
+        {selectionStale && <ErrorAlert message="기록을 선택한 후 조회가 갱신됐습니다. 선택을 해제한 뒤 최신 기록에서 다시 선택하세요." />}
+        {timeline.error && <ErrorAlert message={`${timeline.error.message} ‘최신 타임라인’으로 다시 조회하세요.`} />}
       </div>
-    </section>
-    <section className="workbench"><div className="section-toolbar"><div><h2><Tags size={16} /> 라벨 판단 이력</h2><p className="caption">연결이 철회되어도 기존 판단은 유지됩니다. 연결 버전이 바뀐 라벨은 재검토 표시됩니다.</p></div></div>
-      {annotations.error && <div className="error" role="alert">{annotations.error.message}</div>}
-      {!applied.length && !annotations.isLoading && !annotations.error && <div className="empty compact">아직 적용한 라벨이 없습니다.</div>}
-      <div className="annotation-list">{applied.map(a => <article key={a.annotation_id}>
-        <div className="annotation-title"><strong><Tags size={14} />{a.label_name}</strong><span className={'mapping-status ' + (a.status === 'ACTIVE' ? 'approved' : 'withdrawn')}>{a.status === 'ACTIVE' ? '적용 중' : '철회'}</span>{a.status === 'ACTIVE' && !a.basis_current && <span className="label-chip needs-review">연결 변경 · 근거 재검토</span>}</div>
-        <p>{a.reason}</p><small>{a.records.length}개 기록 · v{a.version} · {stamp(a.created_at)}</small>
-        <div className="annotation-actions"><button className="text-button" onClick={() => setAuditId(a.annotation_id)}>변경 이력 확인</button>{write && (review || a.created_by === user.id) && a.status === 'ACTIVE' && <button className="secondary" disabled={busy} onClick={() => { setWithdraw(a); setWithdrawReason(''); remove.reset() }}>라벨 철회</button>}</div>
-        <details><summary>적용 당시 연결 및 기록 근거</summary><pre>{JSON.stringify({ basis: a.basis, records: a.records }, null, 2)}</pre></details>
+      {page && !page.active && <Empty>현재 승인된 연결이 없습니다. 기존 라벨 판단 이력은 아래에 보존되어 있습니다.</Empty>}
+      <div className="flex flex-wrap items-end gap-4 border-b px-5 py-4">
+        <label className={cn(fieldLabel, 'max-sm:w-full')}>표시할 원천<NativeSelect className="max-w-65 bg-card" value={sourceFilter} onChange={e => setSourceFilter(e.target.value)}><NativeSelectOption value="">모든 연결 원천</NativeSelectOption>{Array.from(new Set(page?.scopes.map(s => s.sourceId))).map(id => <NativeSelectOption key={id} value={id}>{sources.find(s => s.source_id === id)?.name || id}</NativeSelectOption>)}</NativeSelect></label>
+        <Button variant="outline" disabled={!write || !ready || busy || !visible.length} onClick={() => { captureBasis(); setChosen(Array.from(new Set([...chosen, ...visible.map(r => r.revision_id)])).slice(0, 100)) }}>표시된 기록 선택 (최대 100)</Button>
+        <Button variant="ghost" className="text-primary" disabled={busy || !chosen.length} onClick={() => setChosen([])}>선택 해제 ({chosen.length})</Button></div>
+      <div className={cn('grid grid-cols-1', detail && 'min-[1201px]:grid-cols-[minmax(0,1fr)_minmax(270px,350px)]')}><div className="min-w-0">
+        {timeline.isLoading && <Empty>대상 이력을 모으고 있습니다…</Empty>}
+        {ready && !records.length && <Empty>승인된 식별자에 해당하는 수집 이력이 없습니다.</Empty>}
+        {visible.map(r => <article key={r.revision_id} className={cn('flex items-start gap-2.5 border-b px-3.5 py-4 sm:gap-3 sm:px-5 sm:py-4.5', detail?.revision_id === r.revision_id && 'bg-accent')}>
+          <input type="checkbox" className="mt-1.5 size-4 shrink-0 accent-primary" aria-label={`${r.event_type} 기록 선택 ${r.revision_id}`} checked={chosen.includes(r.revision_id)} disabled={!write || !ready || busy || (chosen.length >= 100 && !chosen.includes(r.revision_id))} onChange={() => toggle(r.revision_id)} />
+          <button type="button" className="flex w-full min-w-0 flex-col gap-2.5 text-left text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none sm:flex-row sm:gap-5" onClick={() => setDetail(r)}><span className="text-[11px] leading-[1.8] sm:w-38.5 sm:shrink-0">{stamp(r.time.at || r.time.from || r.observed_at)}<small className="block text-[9px] text-muted-foreground">{r.time.shape === 'UNKNOWN' ? '시각 미상 · 관측 시각에 배치' : timeBasis[r.time.basis] || r.time.basis}{r.time.shape === 'INTERVAL' && ' · 날짜 구간'}</small></span>
+            <span className="grid min-w-0 flex-1 gap-2 text-xs wrap-anywhere"><strong className="flex flex-wrap items-center gap-2 font-semibold">{r.event_type}<Badge variant="outline" className="rounded-sm px-1.5 text-[9px] font-normal text-muted-foreground">{kinds[r.kind] || r.kind}</Badge></strong><span>{String(r.payload.message || r.payload.reported_value || (r.payload.state as Record<string, unknown> | undefined)?.id || r.source.id)}</span><small className="text-[10px] text-muted-foreground">{sources.find(s => s.source_id === r.source.id)?.name || r.source.id}</small>
+              <span className="flex flex-wrap gap-1.5">{applied.filter(a => a.status === 'ACTIVE' && a.records.some(x => x.revision_id === r.revision_id)).map(a => <LabelChip key={a.annotation_id} review={!a.basis_current}><Tags />{a.label_name}{!a.basis_current && ' · 근거 재검토'}</LabelChip>)}</span></span></button>
+        </article>)}
+        {timeline.hasNextPage && <div className="px-5 pb-5"><LoadMore disabled={!ready || busy || timeline.isFetchingNextPage} onClick={() => void timeline.fetchNextPage()}>다음 기록 보기</LoadMore></div>}
+      </div>{detail && <aside className="min-w-0 border-t bg-muted/40 p-4 sm:p-5 min-[1201px]:max-h-185 min-[1201px]:overflow-auto min-[1201px]:border-t-0 min-[1201px]:border-l"><div className="mb-5 flex items-center justify-between"><h3 className="text-sm font-semibold">기록과 원본 근거</h3><Button variant="ghost" size="icon-sm" aria-label="대상 기록 상세 닫기" onClick={() => setDetail(undefined)}><X /></Button></div>
+        <Badge variant="outline" className="rounded-sm px-1.5 text-[9px] font-normal text-muted-foreground">{kinds[detail.kind]}</Badge><h3 className="my-3.5 text-sm font-semibold">{detail.event_type}</h3>
+        <dl className="grid grid-cols-[1fr_1.2fr] gap-2.5 text-xs [&_dd]:m-0 [&_dd]:wrap-anywhere [&_dt]:text-muted-foreground"><dt>원천 시각</dt><dd>{stamp(detail.time.at || detail.time.from)}{detail.time.to && ` ~ ${stamp(detail.time.to)}`}</dd><dt>시간 의미</dt><dd>{timeBasis[detail.time.basis] || detail.time.basis}</dd><dt>관측 시각</dt><dd>{stamp(detail.observed_at)}</dd></dl>
+        {detail.kind !== 'LOG_ENTRY' && <Caveat>DB의 현재 관측 상태와 원천이 기록한 시각입니다. 그 과거 시점의 전체 상태를 복원한 기록은 아닙니다.</Caveat>}
+        {detail.provenance.quality_flags.map(f => <span className="mb-2 block text-[9px] break-words text-warning" key={f}>{f}</span>)}<h4 className="mt-5 mb-2.5 text-xs font-semibold">관측한 내용</h4><Pre value={detail.payload} /><h4 className="mt-5 mb-2.5 text-xs font-semibold">원본</h4>
+        {evidence.error ? <ErrorAlert message={evidence.error.message} /> : evidence.data ? <Pre value={evidence.data.raw} /> : <pre className="m-0 rounded-md border bg-muted p-3 font-mono text-[11px] leading-relaxed whitespace-pre-wrap">원본을 확인하고 있습니다…</pre>}
+        <code className="my-2 block font-mono text-[10px] wrap-anywhere text-muted-foreground">{evidence.data?.checksum}</code><code className="my-2 block font-mono text-[10px] wrap-anywhere text-muted-foreground">기록 버전: {detail.revision_id}</code>
+      </aside>}</div>
+      <div className="border-t bg-muted/40 p-4 sm:p-5"><div className="mb-4 flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center"><h3 className="flex items-center gap-2 text-sm font-semibold"><Tags className="size-4" /> 선택한 {chosen.length}개 기록 라벨링</h3><Button variant="ghost" size="sm" className="text-xs text-primary" disabled={!write} onClick={() => setCreatingLabel(!creatingLabel)}><Plus />라벨 만들기</Button></div>
+        {creatingLabel && <LabelForm project={project} done={label => { setLabelId(label.label_id); setCreatedLabel(label); setCreatingLabel(false); void client.invalidateQueries({ queryKey: ['labels', project] }); void client.invalidateQueries({ queryKey: ['journal', project] }) }} />}
+        <form className="grid grid-cols-1 items-end gap-4 sm:grid-cols-[1fr_2fr] min-[1201px]:grid-cols-[minmax(130px,1fr)_minmax(220px,2fr)_auto]" onSubmit={e => { e.preventDefault(); apply.mutate() }}><label className={fieldLabel}>적용할 라벨<NativeSelect required className="bg-card" value={labelId} disabled={busy} onChange={e => { setLabelId(e.target.value); apply.reset() }}><NativeSelectOption value="">라벨 선택</NativeSelectOption>{catalog.map(l => <NativeSelectOption key={l.label_id} value={l.label_id}>{l.name}</NativeSelectOption>)}</NativeSelect></label>
+          <label className={fieldLabel}>판단 이유<Textarea required maxLength={2000} disabled={busy} value={reason} onChange={e => { setReason(e.target.value); apply.reset() }} placeholder="어떤 근거로 이 기록에 라벨을 적용하나요?" className="min-h-20 bg-card leading-relaxed" /></label>
+          <Button className="sm:col-span-2 sm:justify-self-end min-[1201px]:col-span-1" disabled={!write || !ready || busy || !chosen.length || !labelId || !reason.trim()}>{apply.isPending ? '적용 중…' : `${chosen.length}개 기록에 적용`}</Button></form>
+        <div className="mt-4 grid gap-2 empty:hidden">{labels.error && <ErrorAlert message={labels.error.message} />}{apply.error && <ErrorAlert message={apply.error.message} />}</div>
+        {labels.hasNextPage && <Button variant="ghost" size="sm" className="mt-3 text-xs text-primary" onClick={() => void labels.fetchNextPage()}>라벨 목록 더 불러오기</Button>}
+        <p className="mt-3.5 text-[11px] leading-loose text-muted-foreground">선택한 기록 버전과 승인 연결 버전을 함께 보존합니다. 조회는 15분 후 만료되며, 라벨 변경은 기존 적용을 철회하고 다시 적용합니다.</p>
+      </div>
+    </Card>
+    <Card className="gap-0 overflow-hidden rounded-lg py-0 shadow-none">
+      <CardHeader className="border-b px-5 py-5">
+        <CardTitle><h2 className="flex items-center gap-2 text-sm font-semibold"><Tags className="size-4" /> 라벨 판단 이력</h2></CardTitle>
+        <CardDescription className="text-xs">연결이 철회되어도 기존 판단은 유지됩니다. 연결 버전이 바뀐 라벨은 재검토 표시됩니다.</CardDescription>
+      </CardHeader>
+      {annotations.error && <div className="px-5 pt-4"><ErrorAlert message={annotations.error.message} /></div>}
+      {!applied.length && !annotations.isLoading && !annotations.error && <Empty>아직 적용한 라벨이 없습니다.</Empty>}
+      <div>{applied.map(a => <article key={a.annotation_id} className="min-w-0 border-b p-4 sm:p-5">
+        <div className="flex flex-wrap items-center gap-2.5"><strong className="flex items-center gap-1.5 text-sm font-semibold text-accent-foreground"><Tags className="size-3.5" />{a.label_name}</strong><StatusBadge active={a.status === 'ACTIVE'}>{a.status === 'ACTIVE' ? '적용 중' : '철회'}</StatusBadge>{a.status === 'ACTIVE' && !a.basis_current && <LabelChip review>연결 변경 · 근거 재검토</LabelChip>}</div>
+        <p className="my-3 text-xs leading-loose wrap-anywhere whitespace-pre-wrap text-secondary-foreground">{a.reason}</p><small className="text-[10px] text-muted-foreground">{a.records.length}개 기록 · v{a.version} · {stamp(a.created_at)}</small>
+        <div className="my-3.5 flex justify-end gap-2"><Button variant="ghost" size="sm" className="text-xs text-primary" onClick={() => setAuditId(a.annotation_id)}>변경 이력 확인</Button>{write && (review || a.created_by === user.id) && a.status === 'ACTIVE' && <Button variant="outline" size="sm" className="text-xs" disabled={busy} onClick={() => { setWithdraw(a); setWithdrawReason(''); remove.reset() }}>라벨 철회</Button>}</div>
+        <details><summary className={summaryClass}>적용 당시 연결 및 기록 근거</summary><Pre value={{ basis: a.basis, records: a.records }} /></details>
       </article>)}</div>
-      {annotations.hasNextPage && <button className="load-more" disabled={annotations.isFetchingNextPage} onClick={() => void annotations.fetchNextPage()}>라벨 이력 더 보기 · 미조회 라벨은 기록 배지에 아직 표시되지 않습니다</button>}
-      {withdraw && <form className="annotation-withdraw" onSubmit={e => { e.preventDefault(); remove.mutate() }}><h3>‘{withdraw.label_name}’ 라벨 철회 · v{withdraw.version}</h3><label>철회 이유<textarea required maxLength={2000} disabled={remove.isPending} value={withdrawReason} onChange={e => setWithdrawReason(e.target.value)} /></label>{remove.error && <div className="error" role="alert">{remove.error.message}</div>}<div className="review-buttons"><button className="secondary" type="button" disabled={remove.isPending} onClick={() => setWithdraw(undefined)}>취소</button><button className="primary" disabled={remove.isPending || !withdrawReason.trim()}>철회 확정</button></div></form>}
-      {auditId && <div className="annotation-audit"><div className="detail-heading"><h3>라벨 변경 저널</h3><button className="icon-button" aria-label="라벨 저널 닫기" onClick={() => setAuditId('')}><X size={16} /></button></div>{audit.error && <div className="error" role="alert">{audit.error.message}</div>}{audit.isLoading && <p>저널을 불러오고 있습니다…</p>}{audit.data?.map(e => <div key={e.record_id}><strong>{e.event_type === 'AnnotationApplied' ? '라벨 적용' : '라벨 철회'} · v{e.aggregate.version}</strong><p>{e.payload.reason}</p><small>{stamp(e.recorded_at)} · {e.actor.display_name || e.actor.id}</small></div>)}</div>}
-    </section>
-    <p className="mapping-footnote">수집된 이력의 일부를 보여줍니다. 시각 미상 기록은 관측 시각에 배치합니다. 현재는 로컬 관리자에 의한 기록 단위 라벨링이며 라벨 검수·기간 라벨·데이터셋 발행은 후속 범위입니다.</p>
+      {annotations.hasNextPage && <div className="px-5 pb-5"><LoadMore disabled={annotations.isFetchingNextPage} onClick={() => void annotations.fetchNextPage()}>라벨 이력 더 보기 · 미조회 라벨은 기록 배지에 아직 표시되지 않습니다</LoadMore></div>}
+      {withdraw && <form className="m-5 grid gap-3 rounded-lg border bg-muted/40 p-4 sm:p-5" onSubmit={e => { e.preventDefault(); remove.mutate() }}><h3 className="text-sm font-semibold">‘{withdraw.label_name}’ 라벨 철회 · v{withdraw.version}</h3><label className={fieldLabel}>철회 이유<Textarea required maxLength={2000} disabled={remove.isPending} value={withdrawReason} onChange={e => setWithdrawReason(e.target.value)} className="min-h-20 bg-card leading-relaxed" /></label>{remove.error && <ErrorAlert message={remove.error.message} />}<div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={remove.isPending} onClick={() => setWithdraw(undefined)}>취소</Button><Button disabled={remove.isPending || !withdrawReason.trim()}>철회 확정</Button></div></form>}
+      {auditId && <div className="m-5 rounded-lg border bg-muted/40 p-4 sm:p-5"><div className="mb-4 flex items-center justify-between"><h3 className="text-sm font-semibold">라벨 변경 저널</h3><Button variant="ghost" size="icon-sm" aria-label="라벨 저널 닫기" onClick={() => setAuditId('')}><X /></Button></div>{audit.error && <ErrorAlert message={audit.error.message} />}{audit.isLoading && <p className="text-xs text-muted-foreground">저널을 불러오고 있습니다…</p>}{audit.data?.map(e => <div key={e.record_id} className="border-t py-4"><strong className="text-xs font-semibold text-info">{e.event_type === 'AnnotationApplied' ? '라벨 적용' : '라벨 철회'} · v{e.aggregate.version}</strong><p className="my-2 text-xs leading-loose wrap-anywhere whitespace-pre-wrap text-secondary-foreground">{e.payload.reason}</p><small className="text-[10px] text-muted-foreground">{stamp(e.recorded_at)} · {e.actor.display_name || e.actor.id}</small></div>)}</div>}
+    </Card>
+    <p className="mb-5 text-[11px] leading-loose text-muted-foreground">수집된 이력의 일부를 보여줍니다. 시각 미상 기록은 관측 시각에 배치합니다. 현재는 로컬 관리자에 의한 기록 단위 라벨링이며 라벨 검수·기간 라벨·데이터셋 발행은 후속 범위입니다.</p>
   </>
 }
 
 function LabelForm({ project, done }: { project: string; done: (label: Label) => void }) {
   const [name, setName] = useState(''), [description, setDescription] = useState(''), send = useCommand()
   const save = useMutation({ mutationFn: () => { const path = `/projects/${encodeURIComponent(project)}/labels`; return api<Label>(path, send(path, { name, description })) }, onSuccess: done })
-  return <form className="label-definition" onSubmit={e => { e.preventDefault(); save.mutate() }}><label>새 라벨 이름<input required maxLength={80} value={name} disabled={save.isPending} onChange={e => setName(e.target.value)} placeholder="예: 결제 실패" /></label><label>라벨 설명<input maxLength={1000} value={description} disabled={save.isPending} onChange={e => setDescription(e.target.value)} placeholder="이 라벨을 적용하는 기준" /></label><button className="secondary" disabled={save.isPending || !name.trim()}>라벨 저장</button>{save.error && <div className="error" role="alert">{save.error.message}</div>}</form>
+  return <form className="mb-5 grid grid-cols-1 items-end gap-4 rounded-lg border bg-card p-4 sm:grid-cols-2 min-[1201px]:grid-cols-[1fr_1fr_auto]" onSubmit={e => { e.preventDefault(); save.mutate() }}><label className={fieldLabel}>새 라벨 이름<Input required maxLength={80} value={name} disabled={save.isPending} onChange={e => setName(e.target.value)} placeholder="예: 결제 실패" className="bg-card text-xs md:text-xs" /></label><label className={fieldLabel}>라벨 설명<Input maxLength={1000} value={description} disabled={save.isPending} onChange={e => setDescription(e.target.value)} placeholder="이 라벨을 적용하는 기준" className="bg-card text-xs md:text-xs" /></label><Button variant="outline" className="sm:col-span-2 sm:justify-self-end min-[1201px]:col-span-1" disabled={save.isPending || !name.trim()}>라벨 저장</Button>{save.error && <div className="col-span-full"><ErrorAlert message={save.error.message} /></div>}</form>
 }
