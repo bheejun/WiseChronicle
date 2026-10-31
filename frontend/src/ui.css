@@ -1,8 +1,4 @@
-@layer theme, base, components, utilities;
-/* Preflight is left out on purpose: the legacy screens rely on browser defaults it would reset.
-   `important` lets utilities win over the unlayered legacy element selectors (h2, button, pre, dl...). */
-@import "tailwindcss/theme.css" layer(theme);
-@import "tailwindcss/utilities.css" layer(utilities) important;
+@import "tailwindcss";
 
 :root {
   --radius: 0.5rem;
@@ -34,6 +30,12 @@
   --warning-surface: #fbf5e9;
   --neutral: #798493;
   --neutral-surface: #edf0f4;
+  --sidebar: #172c45;
+  --sidebar-foreground: #c0cbd8;
+  --sidebar-primary: #9cbcff;
+  --sidebar-accent: #355578;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #31455d;
 }
 
 @theme inline {
@@ -71,11 +73,20 @@
   --color-warning-surface: var(--warning-surface);
   --color-neutral: var(--neutral);
   --color-neutral-surface: var(--neutral-surface);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
 }
 
-/* Stand-in for preflight, scoped to screens that have moved to shadcn/ui. */
 @layer base {
-  [data-ui='shadcn'] *, [data-ui='shadcn'] ::before, [data-ui='shadcn'] ::after { border: 0 solid var(--border); }
-  [data-ui='shadcn'] button { background: transparent; color: inherit; }
-  [data-ui='shadcn'] textarea { font: inherit; }
+  * { @apply border-border; }
+  /* Every screen was sized against a 14px rem and a `normal` line height. Without this the root is the browser's 16px and preflight's 1.5. */
+  html { font-size: 14px; line-height: normal; }
+  body { @apply bg-background font-sans text-foreground; }
+  button:not(:disabled), [role='button']:not(:disabled) { cursor: pointer; }
+  /* Native inputs and selects show their value in this color instead of inheriting a muted label color. */
+  input, select { @apply text-secondary-foreground; }
 }

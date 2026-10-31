@@ -1,1 +1,0 @@
-.account-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.account-actions button{font-size:12px}@media(max-width:600px){.account-actions{gap:4px}.account-actions .account-name{display:none}.topbar{height:auto;min-height:64px;flex-wrap:wrap;padding-top:10px;padding-bottom:10px}}
