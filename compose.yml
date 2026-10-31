@@ -1,6 +1,7 @@
 name: wisechronicle
 services:
   postgres:
+    restart: unless-stopped
     image: postgres:18
     environment:
       POSTGRES_USER: postgres
@@ -15,6 +16,7 @@ services:
       timeout: 3s
       retries: 20
   kafka:
+    restart: unless-stopped
     image: apache/kafka:4.2.2
     ports: ["127.0.0.1:9092:9092"]
     environment:
@@ -39,18 +41,25 @@ services:
       timeout: 10s
       retries: 20
   control:
+    secrets: [service-key, admin-password]
+    restart: unless-stopped
     profiles: [apps]
     build: {context: ./backend, args: {SERVICE: control-service}}
     environment:
       BIND_ADDRESS: 0.0.0.0
       DB_URL: jdbc:postgresql://postgres:5432/wc_control
+      WC_BOOTSTRAP_ADMIN_PASSWORD_FILE: /run/secrets/admin-password
+      WC_BOOTSTRAP_ADMIN_USER: ${WC_BOOTSTRAP_ADMIN_USER:-bheejun}
+      WC_COOKIE_SECURE: ${WC_COOKIE_SECURE:-false}
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
-      WC_API_KEY: ${WC_API_KEY:-local-development-key}
+      WC_SERVICE_KEY_FILE: /run/secrets/service-key
     ports: ["127.0.0.1:8081:8081"]
     depends_on:
       postgres: {condition: service_healthy}
       kafka: {condition: service_healthy}
   ingestion:
+    secrets: [service-key]
+    restart: unless-stopped
     profiles: [apps]
     build: {context: ./backend, args: {SERVICE: ingestion-service}}
     environment: &ingestion-env
@@ -58,7 +67,7 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/wc_ingestion
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       CONTROL_URL: http://control:8081
-      WC_API_KEY: ${WC_API_KEY:-local-development-key}
+      WC_SERVICE_KEY_FILE: /run/secrets/service-key
       COLLECTOR_ENABLED: "false"
       RAW_STORAGE_ROOT: /data/raw
       SOURCE_DB_URL: jdbc:postgresql://postgres:5432/wc_fixture
@@ -69,6 +78,8 @@ services:
       postgres: {condition: service_healthy}
       kafka: {condition: service_healthy}
   collector-files:
+    secrets: [service-key]
+    restart: unless-stopped
     profiles: [apps]
     build: {context: ./backend, args: {SERVICE: ingestion-service}}
     environment:
@@ -80,6 +91,8 @@ services:
       postgres: {condition: service_healthy}
       kafka: {condition: service_healthy}
   collector-db:
+    secrets: [service-key]
+    restart: unless-stopped
     profiles: [apps]
     build: {context: ./backend, args: {SERVICE: ingestion-service}}
     environment:
@@ -91,35 +104,43 @@ services:
       postgres: {condition: service_healthy}
       kafka: {condition: service_healthy}
   history:
+    secrets: [service-key]
+    restart: unless-stopped
     profiles: [apps]
     build: {context: ./backend, args: {SERVICE: history-service}}
     environment:
       BIND_ADDRESS: 0.0.0.0
       DB_URL: jdbc:postgresql://postgres:5432/wc_history
+      CONTROL_URL: http://control:8081
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       RAW_STORAGE_ROOT: /data/raw
       NORMALIZER_ENABLED: "false"
-      WC_API_KEY: ${WC_API_KEY:-local-development-key}
+      WC_SERVICE_KEY_FILE: /run/secrets/service-key
     volumes: ["raw-data:/data/raw"]
     ports: ["127.0.0.1:8083:8083"]
     depends_on:
       postgres: {condition: service_healthy}
       kafka: {condition: service_healthy}
   normalizer:
+    secrets: [service-key]
+    restart: unless-stopped
     profiles: [apps]
     build: {context: ./backend, args: {SERVICE: history-service}}
     environment:
       BIND_ADDRESS: 0.0.0.0
       DB_URL: jdbc:postgresql://postgres:5432/wc_history
+      CONTROL_URL: http://control:8081
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       RAW_STORAGE_ROOT: /data/raw
       NORMALIZER_ENABLED: "true"
-      WC_API_KEY: ${WC_API_KEY:-local-development-key}
+      WC_SERVICE_KEY_FILE: /run/secrets/service-key
     volumes: ["raw-data:/data/raw"]
     depends_on:
       postgres: {condition: service_healthy}
       kafka: {condition: service_healthy}
   mapping:
+    secrets: [service-key]
+    restart: unless-stopped
     profiles: [apps]
     build: {context: ./backend, args: {SERVICE: mapping-service}}
     environment:
@@ -127,19 +148,25 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/wc_mapping
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       HISTORY_URL: http://history:8083
-      WC_API_KEY: ${WC_API_KEY:-local-development-key}
+      CONTROL_URL: http://control:8081
+      WC_SERVICE_KEY_FILE: /run/secrets/service-key
     ports: ["127.0.0.1:8084:8084"]
     depends_on:
       postgres: {condition: service_healthy}
       kafka: {condition: service_healthy}
   web:
+    restart: unless-stopped
     profiles: [apps]
     build: ./frontend
     ports: ["127.0.0.1:5174:80"]
-    environment:
-      WC_API_KEY: ${WC_API_KEY:-local-development-key}
     depends_on: [control,ingestion,history,mapping]
 volumes:
   postgres-data:
   kafka-data:
   raw-data:
+
+secrets:
+  service-key:
+    file: ./.local/secrets/service-key
+  admin-password:
+    file: ./.local/secrets/admin-password

@@ -55,7 +55,7 @@ public class Mappings {
         ApiException.id(project); ApiException.id(command);
         ApiException.require(request!=null,400,"연결 제안이 필요합니다.");
         validate(request.database); validate(request.log); String reason=reason(request.reason);
-        String hash=Json.sha(Json.write(Map.of("operation","PROPOSE","request",request)));
+        String hash=CurrentUser.commandHash(Map.of("operation","PROPOSE","request",request));
         var previous=receipt(project,command,hash); if(previous!=null) return previous;
         // Network and raw checksum checks precede the short decision transaction.
         var evidence=Map.of("database",evidence(project,request.database,true),"log",evidence(project,request.log,false));
@@ -77,7 +77,7 @@ public class Mappings {
         ApiException.id(project); ApiException.id(id); ApiException.id(command);
         ApiException.require(request!=null&&request.action!=null&&expected>=1,400,"결정과 현재 버전이 필요합니다.");
         String reason=reason(request.reason);
-        String hash=Json.sha(Json.write(Map.of("operation","DECIDE","id",id,"expected",expected,"request",request)));
+        String hash=CurrentUser.commandHash(Map.of("operation","DECIDE","id",id,"expected",expected,"request",request));
         var previous=receipt(project,command,hash); if(previous!=null) return previous;
         var before=get(project,id);
         ApiException.require(((Number)before.get("version")).longValue()==expected,412,"다른 요청에서 연결 상태가 변경되었습니다. 다시 확인하세요.");
@@ -131,7 +131,7 @@ public class Mappings {
         event.put("evidence",List.of(Map.of("parent_revision_id",Json.map(proof.get("database")).get("revision_id"),"role","SUPPORTING"),
             Map.of("parent_revision_id",Json.map(proof.get("log")).get("revision_id"),"role","SUPPORTING")));
         event.put("provenance",Map.of("method","SYSTEM","parser_version","mapping-1","pipeline_version","mapping-1","extraction_slot",eventId,"quality_flags",List.of()));
-        event.put("actor",Map.of("id","local-api-principal","type","SERVICE"));
+        event.put("actor",CurrentUser.actor());
         event.put("aggregate",Map.of("type","Mapping","id",id,"version",result.get("version")));
         event.put("project_revision",revision); event.put("command_id",command);
         db.update("INSERT INTO mapping_event VALUES (?,?,?,?,?,?::jsonb)",eventId,id,project,revision,result.get("version"),Json.write(event));

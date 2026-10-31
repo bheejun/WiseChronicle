@@ -54,7 +54,6 @@ management:
 wc:
   normalizer:
     enabled: ${NORMALIZER_ENABLED:true}
-  api-key: ${WC_API_KEY:local-development-key}
   outbox:
     enabled: ${OUTBOX_ENABLED:true}
   storage:

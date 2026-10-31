@@ -3,7 +3,9 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { writeFile } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
-const key = process.env.WC_API_KEY || 'local-development-key'
+import { adminSession } from './test-session.mjs'
+const session = await adminSession()
+const key = 'authenticated-session'
 const servers = { control: process.env.CONTROL_URL || 'http://127.0.0.1:8081',
   ingestion: process.env.INGESTION_URL || 'http://127.0.0.1:8082',
   history: process.env.HISTORY_URL || 'http://127.0.0.1:8083',
@@ -15,7 +17,7 @@ function check(name, fn = () => {}) { fn(); checks++; console.log(`PASS ${name}`
 async function request(server, path, { method = 'GET', body, command, version, status = 200, apiKey = key } = {}) {
   const multipart = body instanceof FormData
   const response = await fetch(servers[server] + path, {
-    method, headers: { 'X-Api-Key': apiKey, ...(body && !multipart ? { 'Content-Type': 'application/json' } : {}),
+    method, headers: { ...(apiKey === key ? session.headers() : { Cookie: 'WCSESSION=invalid' }), ...(body && !multipart ? { 'Content-Type': 'application/json' } : {}),
       ...(command ? { 'Idempotency-Key': command } : {}), ...(version ? { 'If-Match': String(version) } : {}) },
     body: body ? multipart ? body : JSON.stringify(body) : undefined, signal: AbortSignal.timeout(20000),
   })
@@ -79,8 +81,8 @@ await post('mapping', base + '/mappings', { ...proposal, log: { ...log123, value
 await post('mapping', base + '/mappings', { database: log123, log: db123, reason: 'wrong types' }, { status: 400 })
 await post('mapping', base + '/mappings', { ...proposal, reason: ' ' }, { status: 400 })
 check('invented identifiers, reversed source types, and empty reasons are rejected')
-await post('mapping', '/api/v1/projects/another-project/mappings', proposal, { status: 404 })
-await request('mapping', `/api/v1/projects/another-project/mappings/${link.mapping_id}`, { status: 404 })
+await post('mapping', '/api/v1/projects/another-project/mappings', proposal, { status: 403 })
+await request('mapping', `/api/v1/projects/another-project/mappings/${link.mapping_id}`, { status: 403 })
 await request('mapping', base + '/mappings', { apiKey: 'wrong', status: 401 })
 check('cross-project evidence access and missing credentials are rejected')
 const resolve = endpoint => request('mapping', base + '/mapping-resolutions?' +
@@ -116,7 +118,7 @@ check('re-proposal keeps a new decision history and stable DB target identity')
 const candidate = await post('mapping', base + '/mappings', { database: db124, log: log124, reason: '동시 검토 테스트' })
 const concurrent = await Promise.all(['APPROVE', 'REJECT'].map(async action => {
   const response = await fetch(servers.mapping + base + `/mappings/${candidate.mapping_id}/decisions`, {
-    method: 'POST', headers: { 'X-Api-Key': key, 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID(), 'If-Match': '1' },
+    method: 'POST', headers: { ...session.headers(), 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID(), 'If-Match': '1' },
     body: JSON.stringify({ action, reason: '동일 버전을 동시에 검토합니다.' }),
   })
   return response.status

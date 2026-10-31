@@ -4,10 +4,12 @@ import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import assert from 'node:assert/strict'
 const result = JSON.parse(await readFile(new URL('../.local/smoke-result.json', import.meta.url)))
-const key = process.env.WC_API_KEY || 'local-development-key'
+import { adminSession } from './test-session.mjs'
+const session = await adminSession()
+const key = 'authenticated-session'
 const base = `/api/v1/projects/${result.project}`
 async function get(port, path) {
-  const response = await fetch(`http://127.0.0.1:${port}${base}${path}`, { headers: { 'X-Api-Key': key }, signal: AbortSignal.timeout(3000) })
+  const response = await fetch(`http://127.0.0.1:${port}${base}${path}`, { headers: { ...session.headers() }, signal: AbortSignal.timeout(3000) })
   assert.ok(response.ok)
   return response.json()
 }
@@ -19,7 +21,7 @@ if (process.argv[2] === 'enqueue') {
   const form = new FormData()
   form.set('file', new Blob([JSON.stringify({ timestamp: new Date().toISOString(), event_type: marker, message: 'Queued while the consumer was offline' })]), 'recovery.jsonl')
   const response = await fetch(`http://127.0.0.1:8082${base}/sources/logs/uploads`, {
-    method: 'POST', headers: { 'X-Api-Key': key, 'Idempotency-Key': randomUUID() }, body: form,
+    method: 'POST', headers: { ...session.headers(), 'Idempotency-Key': randomUUID() }, body: form,
   })
   assert.equal(response.status, 202)
   const job = await response.json()

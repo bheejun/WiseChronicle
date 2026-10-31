@@ -5,7 +5,9 @@ import { randomUUID } from 'node:crypto'
 import { readFile, writeFile } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 const { project, mappingId } = JSON.parse(await readFile(new URL('../.local/mapping-result.json', import.meta.url)))
-const key = process.env.WC_API_KEY || 'local-development-key'
+import { adminSession } from './test-session.mjs'
+const session = await adminSession()
+const key = 'authenticated-session'
 const hosts = { mapping: process.env.MAPPING_URL || 'http://127.0.0.1:8084', history: process.env.HISTORY_URL || 'http://127.0.0.1:8083', ingestion: process.env.INGESTION_URL || 'http://127.0.0.1:8082' }
 const base = `/api/v1/projects/${project}`
 let checks = 0
@@ -13,7 +15,7 @@ function check(name, fn = () => {}) { fn(); checks++; console.log(`PASS ${name}`
 async function request(server, path, { body, command, version, status = 200, apiKey = key } = {}) {
   const form = body instanceof FormData
   const response = await fetch(hosts[server] + path, { method: body ? 'POST' : 'GET',
-    headers: { 'X-Api-Key': apiKey, ...(body && !form ? { 'Content-Type': 'application/json' } : {}), ...(body ? { 'Idempotency-Key': command || randomUUID() } : {}), ...(version ? { 'If-Match': String(version) } : {}) },
+    headers: { ...(apiKey === key ? session.headers() : { Cookie: 'WCSESSION=invalid' }), ...(body && !form ? { 'Content-Type': 'application/json' } : {}), ...(body ? { 'Idempotency-Key': command || randomUUID() } : {}), ...(version ? { 'If-Match': String(version) } : {}) },
     body: body ? form ? body : JSON.stringify(body) : undefined, signal: AbortSignal.timeout(20000) })
   const result = await response.json(); assert.equal(response.status, status, `${path}: ${JSON.stringify(result)}`); return result
 }
@@ -85,8 +87,8 @@ const otherRecord = (await request('history', base + '/identifiers?source=logs-o
 await post(path + '/annotations', { ...applyBody, revisionIds: [otherRecord] }, { status: 409 })
 await post(path + '/annotations', { ...applyBody, labelId: randomUUID(), revisionIds: [pages.find(r => r.kind === 'TIME_MARKER').revision_id] }, { status: 404 })
 check('empty, duplicate, foreign, post-snapshot records and missing labels are rejected')
-await request('mapping', `/api/v1/projects/another-project/annotations/${annotation.annotation_id}`, { status: 404 })
-await request('mapping', `/api/v1/projects/another-project/entities/${entity}/annotations`, { body: applyBody, status: 409 })
+await request('mapping', `/api/v1/projects/another-project/annotations/${annotation.annotation_id}`, { status: 403 })
+await request('mapping', `/api/v1/projects/another-project/entities/${entity}/annotations`, { body: applyBody, status: 403 })
 await get('/labels', { apiKey: 'wrong', status: 401 })
 check('annotations are isolated by project and require authentication')
 const withdrawKey = randomUUID(), withdrawal = { reason: '시각만으로 실패 여부를 단정하기 어려워 철회합니다.' }
@@ -101,7 +103,7 @@ check('reapplying after withdrawal creates a separate judgment', () => assert.no
 const another = await post('/labels', { name: '동시 적용 검증', description: '' })
 const concurrentBody = { ...applyBody, labelId: another.label_id }
 const concurrent = await Promise.all([1,2].map(async () => {
-  const r = await fetch(hosts.mapping + base + path + '/annotations', { method: 'POST', headers: { 'X-Api-Key': key, 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() }, body: JSON.stringify(concurrentBody) }); return r.status
+  const r = await fetch(hosts.mapping + base + path + '/annotations', { method: 'POST', headers: { ...session.headers(), 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() }, body: JSON.stringify(concurrentBody) }); return r.status
 }))
 check('concurrent duplicate labeling allows exactly one transaction', () => assert.deepEqual(concurrent.sort(), [200,409]))
 const otherIdentifier = (await request('history', base + '/identifiers?source=logs-other&value=O-123')).items[0]
@@ -110,7 +112,7 @@ await post(`/mappings/${raceMapping.mapping_id}/decisions`, { action: 'APPROVE',
 const raceSnapshot = await get(path + '/timeline'), raceLabel = await post('/labels', { name: '연결 철회 경합', description: '' })
 const raceBody = { ...applyBody, labelId: raceLabel.label_id, snapshotId: raceSnapshot.snapshot_id, mappingVersion: raceSnapshot.mapping_version }
 const [raceApply] = await Promise.all([
-  fetch(hosts.mapping + base + path + '/annotations', { method: 'POST', headers: { 'X-Api-Key': key, 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() }, body: JSON.stringify(raceBody) }).then(async r => ({ status: r.status, data: await r.json() })),
+  fetch(hosts.mapping + base + path + '/annotations', { method: 'POST', headers: { ...session.headers(), 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() }, body: JSON.stringify(raceBody) }).then(async r => ({ status: r.status, data: await r.json() })),
   post(`/mappings/${raceMapping.mapping_id}/decisions`, { action: 'WITHDRAW', reason: '라벨 적용과 동시에 연결 철회' }, { version: 2 }),
 ])
 assert.ok([200,409].includes(raceApply.status), JSON.stringify(raceApply))

@@ -30,7 +30,7 @@ React → mapping-service → history-service API로 조회합니다. 서비스 
 
 ## 공개 API (mapping-service, 8084)
 
-모든 경로 앞에 `/api/v1/projects/{project}`를 붙입니다. POST에는 `Idempotency-Key`가 필요합니다.
+모든 경로 앞에 `/api/v1/projects/{project}`를 붙입니다. 로그인 세션과 프로젝트 권한이 필요하며 POST에는 `Idempotency-Key`와 `X-CSRF-TOKEN`을 보냅니다. 연결 승인은 관리자·검수자, 라벨 적용은 관리자·검수자·작업자가 수행합니다. 작업자는 자신의 라벨만 철회할 수 있습니다. [접근 제어](security-runtime.md)를 참고하세요.
 
 | 메서드 | 경로 | 내용 |
 |---|---|---|
@@ -56,7 +56,7 @@ React → mapping-service → history-service API로 조회합니다. 서비스 
 
 200: 완료. 400: 입력 오류. 404: 해당 프로젝트의 라벨/판단 없음. 409: 매핑 변경·이미 적용·잘못된 전이·명령 키 재사용. 410: 만료/조회 범위 불일치. 412: 철회 버전 충돌. 422: 대상 승인 연결 한도 초과. 503: 이력 서비스 오류. 응답을 받지 못했으면 같은 본문과 멱등 키로 재시도합니다.
 
-history-service의 내부 POST `/entity-records/search`, `/entity-records/verify`는 원천 범위를 입력받습니다. 일반 웹 프록시에 직접 노출하지 않으며 서비스 API 키가 필요합니다. verify는 요청한 모든 기록이 같은 프로젝트·대상 범위·조회 배치에 속하는지 확인합니다.
+history-service의 내부 POST `/internal/v1/projects/{project}/entity-records/search`, `/internal/v1/projects/{project}/entity-records/verify`는 원천 범위를 입력받습니다. 일반 웹 프록시에 직접 노출하지 않으며 `X-Service-Key`가 필요합니다. 공개 API에서는 서비스 키만으로 사용자 요청을 수행할 수 없습니다. verify는 요청한 모든 기록이 같은 프로젝트·대상 범위·조회 배치에 속하는지 확인합니다.
 
 ## 마이그레이션과 검증
 
@@ -77,4 +77,4 @@ node scripts/entity-smoke.mjs
 
 `scripts/annotation-db-check.sql`은 wc_mapping DB에서 트랜잭션을 롤백하며 저널/근거/라벨 정의의 불변성과 삭제 방지를 검증합니다. `scripts/validate-contracts.py`는 `.local/annotation-records.json`도 검사합니다.
 
-MVP 한도: 대상당 승인 연결 100개, 페이지·한 번의 라벨 적용 최대 100개 기록. 데이터셋 발행, 라벨 검수 워크플로, 기간 라벨, 자동 라벨, 사용자별 권한, 식별자 재사용 기간, 대상 병합/분할은 포함하지 않습니다. 운영 부하 성능 수치는 아직 측정하지 않았습니다.
+MVP 한도: 대상당 승인 연결 100개, 페이지·한 번의 라벨 적용 최대 100개 기록. 데이터셋 발행, 라벨 검수 워크플로, 기간 라벨, 자동 라벨, 식별자 재사용 기간, 대상 병합/분할은 포함하지 않습니다. 운영 부하 성능 수치는 아직 측정하지 않았습니다.

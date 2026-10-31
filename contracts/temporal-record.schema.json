@@ -47,7 +47,8 @@
       "required": ["id", "type"],
       "properties": {
         "id": {"$ref": "#/$defs/id"},
-        "type": {"enum": ["HUMAN", "SERVICE", "SYSTEM"]}
+        "type": {"enum": ["HUMAN", "SERVICE", "SYSTEM"]},
+          "display_name": {"type": "string", "maxLength": 80}
       }
     },
     "aggregate": {

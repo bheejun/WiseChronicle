@@ -52,7 +52,6 @@ management:
       probes:
         enabled: true
 wc:
-  api-key: ${WC_API_KEY:local-development-key}
   outbox:
     enabled: ${OUTBOX_ENABLED:true}
   storage:
