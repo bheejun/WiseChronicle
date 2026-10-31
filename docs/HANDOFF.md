@@ -205,7 +205,7 @@ ssh -N -L 5174:127.0.0.1:5174 <개발PC사용자>@<개발PC주소>
 - `.local/*.process.json`: 해당 PC의 프로세스 ID·시작 시각. 다른 PC로 옮겨 재사용하지 않습니다.
 - `fixtures/git`: 실행 스크립트가 만드는 예제 Git 저장소. 코드 저장소와 별개이며 Git 추적에서 제외됩니다.
 
-**네이티브 Kafka도 이제 영속 브로커입니다.** `.local/kafka`의 메타데이터·메시지·consumer offset이 전체 재시작 후에도 유지되는 것을 검증했습니다. 기본 Kafka 보존 기간은 7일이며 원본·판단 저널의 장기 보관은 DB/raw가 담당합니다. 일반 BE 수정에는 `-AppsOnly` 종료를 사용해 Kafka를 유지하세요. 전체 종료는 `.\scripts\stop-local.ps1`입니다. 대기 수집 작업이 없는지 확인한 후 실행합니다.
+**네이티브 Kafka도 이제 영속 브로커입니다.** `.local/kafka`의 메타데이터·메시지·consumer offset이 전체 재시작 후에도 유지되는 것을 검증했습니다. 기본 Kafka 보존 기간은 7일이지만, Windows 네이티브 브로커는 세그먼트 삭제 시 브로커가 종료되는 Kafka 제약 때문에 시간 기반 삭제를 끕니다. 원본·판단 저널의 장기 보관은 DB/raw가 담당합니다. 일반 BE 수정에는 `-AppsOnly` 종료를 사용해 Kafka를 유지하세요. 전체 종료는 `.\scripts\stop-local.ps1`입니다. 대기 수집 작업이 없는지 확인한 후 실행합니다.
 
 다른 PC로 기존 데이터를 옮겨야 한다면 PostgreSQL 백업/복원과 raw 파일 이전을 함께 계획합니다. 실행 중인 `.local/postgres` 디렉터리를 단순 복사하거나 개발 데이터를 GitHub에 올리지 않습니다. 기존 PC의 다른 프로젝트 프로세스나 DB는 정지하지 않습니다.
 
