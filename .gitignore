@@ -12,3 +12,5 @@ target/
 *.iml
 fixtures/git/
 *.tsbuildinfo
+__pycache__/
+*.pyc
