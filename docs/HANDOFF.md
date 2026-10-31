@@ -2,6 +2,10 @@
 
 2026-10-21 KST 기준. 원격 세션에서 기존 작업을 이어받아 실행·수정·검증·커밋하는 절차입니다. **같은 Windows PC에 접속했다면 `C:\WiseChronicle`과 기존 로컬 데이터를 그대로 사용합니다. 다른 PC라면 저장소를 clone하고 실행 환경과 GitHub 인증을 새로 구성합니다.**
 
+로그인·권한·영속 Kafka가 추가됐습니다. 최신 절차와 역할은 [영속 실행과 접근 제어](security-runtime.md)를 먼저 확인하세요. 앱 최초 계정은 `bheejun`, 초기 비밀번호 파일은 `.local/secrets/admin-password`입니다. 아래 GitHub CLI 인증과 앱 로그인은 별개입니다.
+
+고객 배포는 [내부 설치형 운영 방침](operating-policy.md)을 따릅니다. `deploy/linux`의 [Linux 설치 패키지](linux-installation.md)는 개발 환경과 별도 설정·볼륨을 사용하며 기본 관리자명은 `admin`입니다. [요구 사양](capacity-planning.md)은 부하 시험 전 추정치입니다. 아직 Linux 실기동 결과가 없으므로 Windows 실행 검증과 혼동하지 않습니다.
+
 ## 1. 현재 상태
 
 | 항목 | 기준 |
@@ -10,7 +14,7 @@
 | 소유 계정 | `bheejun` |
 | 기본 브랜치 | `main` |
 | 초기 MVP 커밋 | `764fe9a` — 수집, 이벤트 저널, 대상 매핑 |
-| 최신 기능 커밋 | `b3f1d58` — 대상 통합 타임라인, 기록 라벨링 |
+| 통합 타임라인 도입 커밋 | `b3f1d58` — 대상 통합 타임라인, 기록 라벨링 |
 | 기존 작업 폴더 | `C:\WiseChronicle` |
 | 로컬 웹 | http://127.0.0.1:5174/ |
 | 문서 작성 시 실행 상태 | 웹 HTTP 200, API 8081~8084 모두 health `UP` |
@@ -25,7 +29,7 @@
 - 승인 대상별 통합 타임라인, DB 관측 상태와 생성/수정 시각 주장 구분, 중복 제거, 조회 스냅샷.
 - 프로젝트별 라벨 정의, 기록 1~100개에 라벨·판단 이유 적용, 철회, 당시 연결/기록 버전과 변경 이력 보존.
 
-사용자별 로그인·프로젝트 권한, 라벨 검수, 기간/흐름 라벨, 데이터셋 발행, 자동 매핑, 대상 병합/분할은 아직 구현하지 않았습니다. 현재 웹은 **로컬 개발용 단일 관리자** 환경입니다.
+OIDC/SSO, 라벨 검수, 기간/흐름 라벨, 데이터셋 발행, 자동 매핑, 대상 병합/분할은 아직 구현하지 않았습니다. 현재 웹은 **로컬 계정과 프로젝트별 역할**을 지원합니다. 최초 관리자는 사용자를 만들고 프로젝트에 초대할 수 있습니다.
 
 ## 2. 같은 PC의 새 원격 세션에서 시작
 
@@ -101,6 +105,8 @@ $wcGh = Join-Path (Get-Location) '.tools\github-cli\bin\gh.exe'
 
 표시된 **새 코드**를 https://github.com/login/device 에 입력하고 `bheejun`으로 로그인한 뒤 **Authorize GitHub CLI**까지 완료해야 합니다. 만료·거절된 코드나 이전 대화의 코드는 재사용하지 않습니다. 비밀번호·PAT·인증 토큰을 채팅이나 저장소 파일에 적지 않습니다.
 
+이번에 추가한 `.github/workflows/verify.yml`을 push하려면 GitHub CLI 인증에 `workflow` 범위가 필요합니다. 현재 PC에서 확인한 인증에는 이 범위가 없습니다. 워크플로 업로드 시 `& $wcGh auth refresh --hostname github.com --scopes workflow`를 실행하고 본인이 브라우저 승인을 완료한 뒤 push합니다. 일반 코드 변경과 로컬 실행에는 이 추가 인증이 필요하지 않습니다.
+
 작성자 설정은 해당 저장소에만 적용합니다. 커밋 작성자 설정과 GitHub push 권한은 서로 다릅니다.
 
 ```powershell
@@ -162,7 +168,7 @@ Set-Location ..
 | mapping | `127.0.0.1:8084` | `wc_mapping`, 매핑·대상 조회·라벨 |
 | PostgreSQL | `127.0.0.1:55433` | `.local/postgres`, 별도 개발 클러스터 |
 | 원천 예제 DB | 동일 PostgreSQL | `wc_fixture`, `wc_reader`로 수집 |
-| 네이티브 Kafka | 실행마다 달라짐 | `.local/kafka.bootstrap`에서 확인 |
+| 네이티브 Kafka | `127.0.0.1:19092` | `.local/kafka`, 주소는 `.local/kafka.bootstrap` |
 
 ```powershell
 Get-Content .local/kafka.bootstrap
@@ -175,7 +181,7 @@ Kafka 주소를 코드나 문서의 이전 포트로 고정하지 마세요. `st
 
 ### 환경변수
 
-기본 로컬 DB 역할/예제 비밀번호는 [README](../README.md#개발-구성)와 각 서비스의 `application.yml`에 있습니다. `.env.example`도 참고하세요. 네이티브 PowerShell 스크립트는 **`.env`를 자동으로 불러오지 않습니다**. 사용자 지정 `WC_API_KEY` 등은 앱을 시작할 PowerShell의 `$env:...`에 설정해야 FE 프록시와 BE가 같은 값을 받습니다. Compose는 `.env`를 사용합니다.
+기본 로컬 DB 역할/예제 비밀번호는 [README](../README.md#개발-구성)와 각 서비스의 `application.yml`에 있습니다. `.env.example`도 참고하세요. 네이티브 PowerShell 스크립트는 **`.env`를 자동으로 불러오지 않습니다**. `WC_BOOTSTRAP_ADMIN_USER`, `WC_COOKIE_SECURE` 등은 앱을 시작할 PowerShell의 `$env:...`에 설정합니다. 서비스 인증 파일은 `start-apps.ps1`이 적용합니다. Compose는 `.env`를 사용합니다.
 
 `DB_URL`, `DB_USER`, `DB_PASSWORD`, `PORT`를 공통 터미널에 일괄 설정하면 네 API가 같은 값으로 실행될 수 있습니다. 기본 실행에서는 서비스별 `application.yml` 기본값을 사용하세요. 사용자 지정 원천 DB는 ingestion의 `SOURCE_DB_URL/USER/PASSWORD`, Git 경로는 `GIT_REPOSITORY`로 설정합니다.
 
@@ -187,17 +193,19 @@ Kafka 주소를 코드나 문서의 이전 포트로 고정하지 마세요. `st
 ssh -N -L 5174:127.0.0.1:5174 <개발PC사용자>@<개발PC주소>
 ```
 
-웹 프록시가 API 키를 주입하므로 브라우저에서 API 네 개에 직접 접속할 필요는 없습니다. 현재 앱에는 사용자별 로그인/권한이 없으므로 원격 접속을 위해 Vite나 API를 공개 인터페이스로 열지 말고 기존 원격 접속의 포트 전달을 사용하세요.
+웹 프록시가 세션 쿠키와 CSRF 헤더를 각 API로 전달하므로 API 네 개를 직접 노출할 필요가 없습니다. 원격 개발에는 기존 포트 전달을 사용합니다. 외부 배포에는 HTTPS와 네트워크 접근 정책을 별도로 구성하세요.
 
 보존해야 하는 로컬 상태:
 
-- `.local/postgres`: 프로젝트·원천·이력·매핑·라벨 데이터.
+- `.local/postgres`: 프로젝트·원천·이력·매핑·라벨·계정·세션 데이터.
+- `.local/kafka`: 영속 브로커 클러스터 ID·메시지·consumer offset.
+- `.local/secrets`: 서비스 인증 파일·최초 관리자 비밀번호. Git에 올리지 않습니다.
 - `.local/raw`: 수집 원본. DB만 복구하고 이 디렉터리를 놓치면 원본 확인이 실패합니다.
 - `.local/*.out.log`, `*.err.log`, `postgres.log`: 실행 진단 로그.
 - `.local/*.process.json`: 해당 PC의 프로세스 ID·시작 시각. 다른 PC로 옮겨 재사용하지 않습니다.
 - `fixtures/git`: 실행 스크립트가 만드는 예제 Git 저장소. 코드 저장소와 별개이며 Git 추적에서 제외됩니다.
 
-**네이티브 Kafka는 임시 브로커이므로 종료·재시작하면 토픽 데이터가 사라집니다.** PostgreSQL과 raw 파일은 남지만, 아직 처리하지 않은 Kafka 메시지까지 자동 복구된다는 뜻은 아닙니다. 일반 BE 수정에는 `-AppsOnly` 종료를 사용해 Kafka를 유지하세요. 전체 종료는 `.\scripts\stop-local.ps1`입니다. 대기 수집 작업이 없는지 확인한 후 실행합니다.
+**네이티브 Kafka도 이제 영속 브로커입니다.** `.local/kafka`의 메타데이터·메시지·consumer offset이 전체 재시작 후에도 유지되는 것을 검증했습니다. 기본 Kafka 보존 기간은 7일이며 원본·판단 저널의 장기 보관은 DB/raw가 담당합니다. 일반 BE 수정에는 `-AppsOnly` 종료를 사용해 Kafka를 유지하세요. 전체 종료는 `.\scripts\stop-local.ps1`입니다. 대기 수집 작업이 없는지 확인한 후 실행합니다.
 
 다른 PC로 기존 데이터를 옮겨야 한다면 PostgreSQL 백업/복원과 raw 파일 이전을 함께 계획합니다. 실행 중인 `.local/postgres` 디렉터리를 단순 복사하거나 개발 데이터를 GitHub에 올리지 않습니다. 기존 PC의 다른 프로젝트 프로세스나 DB는 정지하지 않습니다.
 
@@ -268,7 +276,7 @@ try {
 | 시각 해석·정규화 | 같은 패키지의 `TemporalNormalizer.java` |
 | 공통 API 인증·오류·outbox | `backend/common/src/main/java/io/wisechronicle/common/` |
 
-위 `...`는 `src/main/java/io/wisechronicle`입니다. DB 변경은 각 서비스의 `src/main/resources/db/migration/`에 **새 Flyway 마이그레이션**을 추가합니다. 최신 번호는 history V5, mapping V3, control/ingestion V3입니다. 이미 적용한 SQL 파일을 수정하면 checksum 검증이 실패할 수 있습니다.
+위 `...`는 `src/main/java/io/wisechronicle`입니다. DB 변경은 각 서비스의 `src/main/resources/db/migration/`에 **새 Flyway 마이그레이션**을 추가합니다. 최신 번호는 history V5, mapping V4, control V4, ingestion V3입니다. 이미 적용한 SQL 파일을 수정하면 checksum 검증이 실패할 수 있습니다.
 
 설계 원칙:
 
@@ -317,7 +325,7 @@ git status --short --branch
 | private repo를 못 찾거나 push 실패 | `gh api user --jq .login` 결과와 origin URL, Git 자격 증명 설정 확인 |
 | Kafka 연결 실패 | `.local/kafka.bootstrap`와 남아 있는 `KAFKA_BOOTSTRAP_SERVERS` 비교. 인프라 확인 후 앱 재시작 |
 | 포트 충돌 | WiseChronicle이 쓰는 5174/55433/8081~8084의 소유 프로세스 확인. 다른 프로젝트를 임의 종료하지 않기 |
-| API 401 | FE 프록시와 BE의 `WC_API_KEY` 일치 여부, 수정 후 프로세스 재시작 여부 |
+| API 401/403 | 로그인 세션, 프로젝트 역할, 변경 요청의 CSRF 토큰 확인. API key만으로 공개 API에 접근할 수 없음 |
 | 브라우저에서 타임라인이 비어 있음 | 프로젝트 선택, 수집 작업 완료, 정규화 로그, 매핑 APPROVED 상태 확인 |
 | 라벨 적용 409/410 | 매핑 변경 또는 스냅샷 만료. 최신 타임라인에서 다시 선택 |
 | 철회 412 | 다른 요청이 버전을 변경함. 최신 판단을 확인하고 다시 시도 |
@@ -338,7 +346,7 @@ Get-Content .local/ingestion.err.log -Tail 80
 WiseChronicle 작업을 이어받아 주세요.
 저장소는 https://github.com/bheejun/WiseChronicle 이고 기존 Windows 경로는 C:\WiseChronicle 입니다.
 먼저 docs/HANDOFF.md, README.md, docs/entity-labeling.md를 읽고 Git 상태와 실행 중인 서비스를 확인하세요.
-현재는 승인된 DB·로그 매핑 기반 통합 타임라인과 기록 단위 라벨 적용·철회까지 구현돼 있습니다.
+현재는 승인된 DB·로그 통합 타임라인·라벨링, 영속 Kafka, 사용자 로그인·프로젝트별 권한까지 구현돼 있습니다. docs/security-runtime.md도 읽으세요.
 기존 .local DB/raw 데이터와 다른 프로젝트 프로세스를 보존하고, 새 작업 범위에 맞게 수정·검증하세요.
 커밋 전 diff와 GitHub CLI 계정(bheejun)을 확인하고, 변경 파일만 포함해 커밋하세요.
 다음 구현할 작업은: [여기에 구체적인 작업을 적으세요]
