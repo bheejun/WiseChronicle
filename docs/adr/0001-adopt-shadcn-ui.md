@@ -53,7 +53,7 @@ shadcn/ui(new-york 스타일, Tailwind CSS v4)를 컴포넌트 기반으로 도�
 
 shadcn 기본 토큰에 없는 상태색은 `--success`, `--warning`, `--info`, `--neutral`과 각 `-surface`로 추가했습니다. 매핑 상태 배지와 근거 경고, 승인 안내에 씁니다.
 
-글꼴은 `@theme inline`의 `--font-sans`를 `'DM Sans','Noto Sans KR',sans-serif`로, `--font-mono`를 기존 `pre`와 같은 `ui-monospace,Consolas,monospace`로 정했습니다. 글꼴 파일 로딩은 기존 `style.css`의 Google Fonts `@import`를 그대로 씁니다.
+글꼴은 `@theme inline`의 `--font-sans`를 `style.css`의 `:root`와 같은 Pretendard 목록으로, `--font-mono`를 기존 `pre`와 같은 `ui-monospace,Consolas,monospace`로 정했습니다. 글꼴 파일은 PR #8이 앱 빌드에 포함한 Pretendard를 씁니다.
 
 ## 기존 전역 CSS와의 충돌 범위
 
@@ -128,7 +128,7 @@ CSS 증가분 가운데 utilities 레이어는 24.1 kB입니다(측정). 나머�
 - 이미지 빌드는 인터넷이 있는 준비 환경에서 `npm ci`로 합니다(`docs/operating-policy.md`, `frontend/Dockerfile`). 이 방식은 바뀌지 않습니다.
 - Tailwind v4는 네이티브 바이너리(`@tailwindcss/oxide`, `lightningcss`)를 씁니다. Docker 빌드 이미지 `node:24-alpine`에 필요한 `linux-x64-musl`과 `linux-arm64-musl` 항목이 `package-lock.json`에 있는 것을 확인했습니다. GitHub Actions의 `compose`, `linux-package` 작업이 이 브랜치로 `frontend/Dockerfile`(`node:24-alpine`) 이미지 안에서 `vite build`를 통과했습니다(PR #1, 실행 41189061309). 두 작업은 이후 백엔드 스모크 단계에서 실패했지만 프런트엔드와 무관한 매핑 서비스 설정 누락이 원인이었고, PR #2로 고쳐졌습니다.
 - 런타임에는 새 네트워크 의존이 없습니다. CSS는 빌드 때 정적으로 생성됩니다.
-- 기존부터 있던 문제가 하나 있습니다. Google Fonts `@import`는 폐쇄망에서 실패해 `sans-serif`로 떨어집니다. 이번 변경과 무관하지만 토큰이 이 글꼴을 전제합니다. `@fontsource/dm-sans`, `@fontsource/noto-sans-kr` 같은 자체 호스팅으로 바꿀지 별도로 정해야 합니다.
+- 글꼴. 원래 Google Fonts `@import`는 폐쇄망에서 실패했습니다. 결정에 따라 PR #8에서 Pretendard(OFL-1.1)를 앱 빌드에 포함했습니다. 외부 요청이 14건에서 0건이 되었습니다(측정).
 
 ### shadcn CLI 주의점
 
@@ -154,11 +154,15 @@ CSS 증가분 가운데 utilities 레이어는 24.1 kB입니다(측정). 나머�
 
 ## 후속 작업
 
-결정 전에 확인할 질문입니다.
+2026-10-31에 정한 것입니다.
 
-1. 글자 크기가 1px 커진 것과 보조 글자색 대비를 받아들일지, 토큰을 조정할지.
-2. 이전 순서. EntityWorkbench → Auth/AccessSettings → App 순서를 제안합니다.
-3. Google Fonts를 자체 호스팅으로 바꿀지.
+1. 글자 크기가 약 1px 커진 것과 보조 글자색 대비(3.40:1)는 그대로 받아들입니다.
+2. 글꼴은 폐쇄망에 반입할 수 있는 Pretendard를 빌드에 포함합니다(PR #8).
+
+아직 정하지 않은 것입니다.
+
+1. 나머지 화면을 어떤 순서로 옮길지. 제안은 EntityWorkbench, 로그인과 계정·권한 창, App 공통 레이아웃 순입니다. 작은 화면부터 옮겨 방식을 다듬고, 모든 화면이 공유하는 공통 레이아웃과 `style.css`는 마지막에 한 번에 바꿉니다.
+2. 이 ADR을 Accepted로 바꿀지.
 
 Accepted가 되면 할 일입니다.
 
