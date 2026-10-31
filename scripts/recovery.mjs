@@ -1,4 +1,4 @@
-// Called by recovery-check.ps1 while history is stopped, then after it restarts.
+// Called by recovery-check.sh while the history consumers are stopped, then after they restart.
 import { readFile, writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'

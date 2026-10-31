@@ -1,36 +1,26 @@
 # 영속 실행과 프로젝트 접근 제어
 
-2026-10-21 구현 기준. 이 문서는 로컬·소규모 파일럿 실행을 다룹니다.
+2026-10-21 구현 기준. 이 문서는 Docker Compose 기반 로컬·소규모 파일럿 실행을 다룹니다.
 
 ## 실행과 최초 로그인
 
-Windows 네이티브:
+개발·검증 실행은 Docker Compose(Linux 컨테이너)만 사용합니다. 호스트에 JDK·Maven·Node.js·PostgreSQL이 없어도 됩니다.
 
-```powershell
-Set-Location C:\WiseChronicle
-.\scripts\stop-local.ps1 -AppsOnly
-.\backend\mvnw.cmd -f backend/pom.xml package
-if ($LASTEXITCODE -ne 0) { throw 'Backend build failed' }
-npm ci --prefix frontend
-npm run build --prefix frontend
-if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed' }
-.\scripts\start-infra.ps1
-.\scripts\start-apps.ps1
-```
-
-웹은 `http://127.0.0.1:5174/`입니다. 최초 관리자 사용자명은 `bheejun`이며 첫 실행 전에 `WC_BOOTSTRAP_ADMIN_USER`로 변경할 수 있습니다. `start-apps.ps1`이 `init-security.ps1`을 호출해 **처음 한 번만** `.local/secrets/admin-password`와 `service-key`를 생성합니다. 비밀번호는 파일에서 확인하고 로그인 후 **계정·권한 → 내 비밀번호 변경**으로 변경합니다. 변경 이후 파일의 초기 비밀번호는 유효하지 않습니다. 파일 삭제·재생성이나 재시작으로 기존 사용자 비밀번호가 초기화되지 않습니다.
-
-기존 로컬 프로젝트는 최초 계정 생성 때 관리자에게 연결하고 `LegacyProjectOwnerAssigned` 이벤트를 남깁니다. 기존 승인·라벨 이벤트의 `local-api-principal`은 수정하지 않습니다. 이후 생성된 프로젝트는 생성자가 프로젝트 관리자가 됩니다. 시스템 관리자는 계정 생성 권한을 가지며, 참여하지 않은 프로젝트 데이터에 자동으로 접근하지 않습니다.
-
-Compose:
-
-```powershell
-.\scripts\init-fixtures.ps1
-.\scripts\init-security.ps1
+```sh
 docker compose --profile apps up -d --build --wait
 ```
 
-서비스 키는 backend에만 Docker secret으로 전달합니다. web에는 서비스 키가 없습니다. `.env.example`은 사용자명과 HTTPS 쿠키 설정의 예시입니다. 네이티브 PowerShell은 `.env`를 자동으로 읽지 않으므로 필요한 환경변수는 실행 터미널에 지정합니다. HTTPS로 서비스할 때는 `WC_COOKIE_SECURE=true`를 설정합니다.
+웹은 `http://127.0.0.1:5174/`입니다. 최초 관리자 사용자명은 `bheejun`이며 첫 실행 전에 `.env`의 `WC_BOOTSTRAP_ADMIN_USER`로 변경할 수 있습니다. 일회성 `init` 서비스([`scripts/init-local.sh`](../scripts/init-local.sh))가 **처음 한 번만** `secrets` volume에 `admin-password`와 `service-key`를 생성합니다. 이미 있으면 덮어쓰지 않고, 비밀번호는 출력하지 않습니다. 비밀번호는 아래 명령으로 직접 확인하고, 로그인 후 **계정·권한 → 내 비밀번호 변경**으로 변경합니다.
+
+```sh
+docker compose --profile apps run --rm --no-deps --entrypoint sh init -c 'cat /secrets/admin-password'
+```
+
+변경 이후 volume의 초기 비밀번호는 유효하지 않습니다. 재시작·재빌드로 기존 사용자 비밀번호가 초기화되지 않습니다. `docker compose --profile apps down -v`로 volume을 지우면 DB와 함께 새 비밀번호가 생성됩니다.
+
+기존 로컬 프로젝트는 최초 계정 생성 때 관리자에게 연결하고 `LegacyProjectOwnerAssigned` 이벤트를 남깁니다. 기존 승인·라벨 이벤트의 `local-api-principal`은 수정하지 않습니다. 이후 생성된 프로젝트는 생성자가 프로젝트 관리자가 됩니다. 시스템 관리자는 계정 생성 권한을 가지며, 참여하지 않은 프로젝트 데이터에 자동으로 접근하지 않습니다.
+
+서비스 키는 backend 컨테이너에만 `/run/secrets/service-key`로 읽기 전용 마운트합니다(초기 비밀번호는 control에만). web에는 서비스 키가 없습니다. `.env.example`은 사용자명, HTTPS 쿠키 설정, PostgreSQL 호스트 포트의 예시입니다. HTTPS로 서비스할 때는 `WC_COOKIE_SECURE=true`를 설정합니다.
 
 ## 역할과 API 경계
 
@@ -63,46 +53,45 @@ control-service가 사용자와 프로젝트 멤버십, Spring Session JDBC 세�
 
 ## 영속성·이전·백업
 
-| 저장 대상 | 네이티브 위치 | Compose 위치 |
-|---|---|---|
-| PostgreSQL / 로그인 세션 | `.local/postgres` | `postgres-data` volume |
-| Kafka 메타데이터·메시지·consumer offset | `.local/kafka` | `kafka-data` volume |
-| 수집 원본·배치 | `.local/raw` | `raw-data` volume |
-| 최초 로그인 / 서비스 인증 파일 | `.local/secrets` | 호스트 파일을 secret으로 mount |
+| 저장 대상 | Compose named volume |
+|---|---|
+| PostgreSQL / 로그인 세션 | `postgres-data` |
+| Kafka 메타데이터·메시지·consumer offset | `kafka-data` |
+| 수집 원본·배치 | `raw-data` |
+| 최초 로그인 / 서비스 인증 파일 | `secrets` |
+| 예제 Git 원천 | `git-fixture` |
 
-네이티브 Kafka는 `127.0.0.1:19092`, controller는 `19093`을 사용합니다. 클러스터 ID를 저장하고 기존 저장소를 재포맷하지 않습니다. `stop-local.ps1`은 브로커 종료 요청 후 데이터 핸들이 닫힐 때까지 기다립니다. Compose는 기존 `9092`를 사용합니다. 두 환경은 PostgreSQL·API 포트가 겹치므로 동시에 실행하지 않습니다.
+Kafka는 컨테이너 사이에서 `kafka:29092`, 호스트에서 `127.0.0.1:9092`를 사용합니다. 클러스터 ID가 고정되어 있어 기존 저장소를 재포맷하지 않습니다. Kafka 기본 보존 기간은 7일입니다. 재시작 영속성이 무제한 보관이나 호스트 장애에 대한 복제를 뜻하지 않습니다. 원본과 판단 저널은 DB/raw에 별도로 보존합니다. 현재 브로커는 단일 노드·replica 1이며 다중 호스트 고가용성은 후속 범위입니다.
 
-원래 실행 중이던 임시 Kafka는 앱을 정지한 상태에서 `KafkaState export`로 6개 토픽·245개 메시지를 보관한 후 새 영속 브로커에 import했습니다. 원래 DB와 raw도 `.local/backups/before-auth-*`에 백업했습니다. 이 이전은 완료됐으므로 반복 실행하지 않습니다. import는 기존 토픽이 있으면 거절합니다. 예전 consumer offset은 이전하지 않으며, 이관한 메시지를 inbox의 멱등 처리로 다시 확인합니다.
+이전 Windows 네이티브 실행 환경(`.local/postgres`, `.local/kafka`, `.local/raw`)은 더 이상 지원하지 않습니다. 해당 디렉터리는 자동으로 이전·삭제하지 않습니다.
 
-Kafka 기본 보존 기간은 7일입니다. 단, Windows 네이티브 개발 브로커는 메모리 맵 세그먼트 파일 삭제가 실패해 브로커가 종료되는 Kafka 제약(KAFKA-1194) 때문에 시간 기반 삭제를 끄며, `.local/kafka`가 계속 커집니다. 재시작 영속성이 무제한 보관이나 호스트 장애에 대한 복제를 뜻하지 않습니다. 원본과 판단 저널은 DB/raw에 별도로 보존합니다. 현재 브로커는 단일 노드·replica 1이며 다중 호스트 고가용성은 후속 범위입니다.
+일관된 cold 백업과 격리 복원 검증:
 
-일관된 네이티브 백업과 복원 검증:
-
-```powershell
-.\scripts\stop-local.ps1 -AppsOnly
-.\scripts\backup-local.ps1
-$wcBackup = (Get-Content .local/latest-backup.path -Raw).Trim()
-.\scripts\verify-backup.ps1 -BackupPath $wcBackup
-.\scripts\start-apps.ps1
+```sh
+sh scripts/backup.sh create .local/backups/checkpoint-1
+sh scripts/backup.sh verify .local/backups/checkpoint-1
 ```
 
-백업 스크립트는 앱이 실행 중이면 중단합니다. 5개 DB의 dump와 raw, 파일별 SHA-256·테이블별 건수 명세를 보관합니다. 복원 검증은 별도의 임시 DB에 실제 restore하고 건수를 대조한 뒤 그 임시 DB만 제거합니다. 업무 DB에 덮어쓰지 않습니다. 실행한 검증에서 45개 테이블과 120개 백업 파일의 검사에 통과했습니다. 이후 데이터가 늘면 건수도 달라집니다.
+`create`는 앱 컨테이너를 정지한 뒤 5개 DB의 테이블별 건수를 기록하고, PostgreSQL·Kafka까지 정지한 상태에서 다섯 volume을 각각 `tar.gz`로 보관한 후 SHA-256 목록을 만들고 전체를 다시 시작합니다. 비어 있지 않은 대상 디렉터리에는 쓰지 않습니다. `verify`는 체크섬을 확인하고, PostgreSQL 보관본을 임시 volume에 풀어 네트워크 없는 임시 컨테이너로 실행한 뒤 테이블별 건수를 대조하고 그 임시 컨테이너·volume만 제거합니다. 업무 volume에 덮어쓰지 않습니다.
 
-이 백업은 DB/raw 복원 검증이며 Kafka 메시지 백업과 운영 전체 복구 시간 보장은 아닙니다. 별도 호스트 복원 시 DB 역할·권한과 서비스 인증 설정도 준비해야 합니다. 백업·secrets·수집 원본은 Git 추적에서 제외됩니다.
+백업에는 서비스 키와 초기 관리자 비밀번호가 포함되므로 접근이 통제된 저장소에 보관합니다. 고객 설치형의 백업·복원은 [Linux 표준 설치](linux-installation.md)의 `wcctl backup` / `restore`를 사용합니다. 백업·secrets·수집 원본은 Git 추적에서 제외됩니다.
 
 ## 검증
 
-```powershell
+```sh
+export WC_TEST_PASSWORD="$(docker compose exec -T control sh -c 'cat /run/secrets/admin-password')"
+export WC_SERVICE_KEY="$(docker compose exec -T control sh -c 'cat /run/secrets/service-key')"
 node scripts/smoke.mjs
 node scripts/entity-smoke.mjs
 node scripts/auth-smoke.mjs
-.\scripts\persistence-check.ps1
+sh scripts/recovery-check.sh
+sh scripts/persistence-check.sh
 ```
 
-첫 두 명령은 기존 수집·매핑·라벨 통합 검사 64개를 수행합니다. 인증 검사 23개는 여러 실제 테스트 계정으로 프로젝트 격리, 역할, CSRF, 세션 교체·폐기, 비밀번호 변경, 멱등성, 실제 판단자를 확인합니다. 총 87개 검사에 통과했습니다. 테스트 계정은 새 합성 프로젝트에만 참여합니다. 초기 관리자 비밀번호를 바꾼 경우 테스트 실행 터미널의 `WC_TEST_USER`, `WC_TEST_PASSWORD`를 지정합니다.
+첫 두 명령은 기존 수집·매핑·라벨 통합 검사 64개를 수행합니다. 인증 검사 23개는 여러 실제 테스트 계정으로 프로젝트 격리, 역할, CSRF, 세션 교체·폐기, 비밀번호 변경, 멱등성, 실제 판단자를 확인합니다. 테스트 계정은 새 합성 프로젝트에만 참여합니다. 초기 관리자 비밀번호를 바꾼 경우 `WC_TEST_USER`, `WC_TEST_PASSWORD`를 새 값으로 지정합니다.
 
-영속성 검사는 전체 앱·Kafka·PostgreSQL을 종료하고 재시작합니다. Kafka 메시지와 commit된 consumer offset, 로그인 세션, 멤버십, 수집 작업, 매핑, 라벨, 불변 판단 저널, 기록·원본 체크섬이 유지되는지 대조합니다. **실제 Windows 네이티브 환경에서 통과했습니다.** 작업 중인 세션에서 실행하면 서비스가 잠시 중단되므로 검증 시에만 실행합니다.
+`recovery-check.sh`는 history·normalizer를 정지한 동안 수집을 완료하고 재시작 후 Kafka backlog 반영을 확인합니다. `persistence-check.sh`는 volume을 유지한 채 모든 컨테이너를 삭제·재생성(`down` → `up --wait`)하고 Kafka 메시지와 commit된 consumer offset, 로그인 세션, 멤버십, 수집 작업, 매핑, 라벨, 불변 판단 저널, 기록·원본 체크섬이 유지되는지 대조합니다. 실행 중 서비스가 잠시 중단되므로 검증 시에만 실행합니다.
 
-`.github/workflows/verify.yml`은 Java/React 빌드, 통합·권한 검사, 공통 계약 검사, Compose 컨테이너 전체 재생성 후 영속성 검사를 정의합니다. 이 PC에는 Docker가 없어 Compose 실행 결과는 CI에서 별도 확인해야 합니다. Windows 검증 결과를 Compose 검증 결과로 해석하지 않습니다.
+`.github/workflows/verify.yml`의 `compose` 작업은 Java 단위 테스트·React 빌드 후 같은 Compose 구성으로 통합·권한·계약 검사, 복구 검사, 컨테이너 재생성 영속성 검사, 백업 복원 검증을 실행합니다.
 
 OIDC/SSO, 계정 복구·관리자 비밀번호 재설정, MFA, 외부 HTTPS 배포, 복제 Kafka/DB, 대용량 부하·재해 복구 SLA는 이번 구현 범위에 포함되지 않습니다.

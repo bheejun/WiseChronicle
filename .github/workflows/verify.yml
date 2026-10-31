@@ -23,21 +23,14 @@ jobs:
           ./backend/mvnw -B -f backend/pom.xml package
           npm ci --prefix frontend
           npm run build --prefix frontend
-      - name: Fixtures and secrets
-        shell: pwsh
-        run: |
-          ./scripts/init-fixtures.ps1
-          ./scripts/init-security.ps1
       - name: Start Compose
-        run: docker compose --profile apps up -d --build --wait --wait-timeout 180
-      - name: Wait for APIs
+        run: docker compose --profile apps up -d --build --wait --wait-timeout 300
+      - name: Expose generated test credentials to later steps
         run: |
-          for port in 8081 8082 8083 8084; do
-            for attempt in $(seq 1 90); do
-              if curl --fail --silent "http://127.0.0.1:$port/actuator/health/readiness" | grep -q 'UP'; then break; fi
-              if [ "$attempt" = 90 ]; then exit 1; fi
-              sleep 2
-            done
+          for name in admin-password service-key; do
+            value=$(docker compose exec -T control sh -c "cat /run/secrets/$name")
+            echo "::add-mask::$value"
+            case $name in admin-password) echo "WC_TEST_PASSWORD=$value" ;; service-key) echo "WC_SERVICE_KEY=$value" ;; esac >> "$GITHUB_ENV"
           done
       - name: Ingestion, mapping, annotation and authorization
         run: |
@@ -46,23 +39,14 @@ jobs:
           node scripts/auth-smoke.mjs
           python -m pip install -r scripts/requirements-dev.txt
           python scripts/validate-contracts.py
-      - name: Capture persistence proof
-        run: |
-          node scripts/persistence-check.mjs seed
-          java -cp 'backend/local-kafka/target/classes:backend/local-kafka/target/dependency/*' io.wisechronicle.dev.KafkaState seed 127.0.0.1:9092 .local/kafka-persistence.properties
+      - name: Kafka consumer recovery
+        run: sh scripts/recovery-check.sh
       - name: Recreate all containers without removing volumes
+        run: sh scripts/persistence-check.sh
+      - name: Cold volume backup and isolated restore check
         run: |
-          docker compose --profile apps down
-          docker compose --profile apps up -d --wait --wait-timeout 180
-          for port in 8081 8082 8083 8084; do
-            for attempt in $(seq 1 90); do
-              if curl --fail --silent "http://127.0.0.1:$port/actuator/health/readiness" | grep -q 'UP'; then break; fi
-              if [ "$attempt" = 90 ]; then exit 1; fi
-              sleep 2
-            done
-          done
-          java -cp 'backend/local-kafka/target/classes:backend/local-kafka/target/dependency/*' io.wisechronicle.dev.KafkaState verify 127.0.0.1:9092 .local/kafka-persistence.properties
-          node scripts/persistence-check.mjs verify
+          sh scripts/backup.sh create .local/backup
+          sh scripts/backup.sh verify .local/backup
       - name: Diagnostics
         if: failure()
         run: docker compose --profile apps logs --tail 150
@@ -100,8 +84,7 @@ jobs:
           sha256sum -c SHA256SUMS
           echo "WC_RELEASE=$PWD" >> "$GITHUB_ENV"
       - name: Prepare test Git source
-        shell: pwsh
-        run: ./scripts/init-fixtures.ps1
+        run: sh scripts/init-local.sh git-fixture fixtures/git
       - name: Initialize and build package
         run: |
           "$WC_RELEASE/wcctl" --state-dir "$PWD/.local/linux-state" init --project wc-ci-original --host localhost --dev-cert
