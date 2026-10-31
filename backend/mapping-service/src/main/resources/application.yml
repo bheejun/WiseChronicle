@@ -31,6 +31,7 @@ management:
         include: health,info
 wc:
   history-url: ${HISTORY_URL:http://127.0.0.1:8083}
+  control-url: ${CONTROL_URL:http://127.0.0.1:8081}
   outbox:
     enabled: ${OUTBOX_ENABLED:true}
   storage:
