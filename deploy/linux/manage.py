@@ -326,7 +326,7 @@ class Installation:
             completed = True
         finally:
             if running:
-                self.dc("start", "--wait", "--wait-timeout", "300", *running)
+                self.dc("up", "-d", "--no-recreate", "--no-build", "--pull", "never", "--wait", "--wait-timeout", "300", *running)
         if completed:
             print(f"Cold backup verified: {target}. Contains customer data and secrets; store on encrypted, access-controlled backup storage.")
 
