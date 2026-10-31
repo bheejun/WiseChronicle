@@ -1,6 +1,6 @@
 # WiseChronicle
 
-고객사 내부 설치형을 기본 제공 방식으로 개발합니다. [운영 방침](docs/operating-policy.md), [Linux 표준 설치](docs/linux-installation.md), [요구 사양](docs/capacity-planning.md)을 참고하세요. 고객용 패키지 소스는 `deploy/linux`에 있으며 아래 개발용 Compose 및 Windows 실행 환경과 구분합니다.
+고객사 내부 설치형을 기본 제공 방식으로 개발합니다. [운영 방침](docs/operating-policy.md), [Linux 표준 설치](docs/linux-installation.md), [요구 사양](docs/capacity-planning.md)을 참고하세요. 고객용 패키지 소스는 `deploy/linux`에 있으며 아래 개발용 Compose 환경과 구분합니다.
 
 DB·파일·Git에 남아 있는 시간 정보와 변경 흔적을 수집해, 근거를 보존한 공통 타임라인을 만드는 플랫폼입니다. 연결과 라벨링을 위한 1차 구현으로 **React 화면 → Spring API → 원본 보관 → Kafka → 정규화 → 이력 조회**를 제공합니다.
 
@@ -33,74 +33,56 @@ DB·파일·Git에 남아 있는 시간 정보와 변경 흔적을 수집해, �
 
 ## 실행
 
-최초 관리자 기본 사용자명은 **`bheejun`**입니다. 초기 비밀번호는 자동 생성되는 **`.local/secrets/admin-password`** 파일에서 확인합니다. 로그인 후 **계정·권한**에서 비밀번호 변경, 사용자 생성, 프로젝트 역할 지정을 할 수 있습니다. 초기 비밀번호 파일과 서비스 키는 Git에 포함되지 않습니다.
+개발·검증 환경은 **Docker Compose(Linux 컨테이너) 하나**입니다. 호스트에는 Docker Engine 또는 Docker Desktop(Compose v2 포함)만 있으면 되며 JDK·Maven·Node.js·PostgreSQL·PowerShell은 필요하지 않습니다. 백엔드 JAR와 웹 번들은 이미지 빌드 단계에서 컨테이너 안에서 만들어집니다. 통합 검증 스크립트(`scripts/*.mjs`, `scripts/*.sh`)를 실행할 때만 Node.js 24와 POSIX `sh`(Linux·macOS·WSL·Git Bash)를 사용합니다.
 
-### A. Docker Compose
-
-Docker와 Compose가 있는 환경에서:
-
-```powershell
-.\scripts\init-fixtures.ps1           # 예제 Git 저장소 생성
-.\scripts\init-security.ps1           # 최초 관리자 비밀번호·서비스 키 생성
-docker compose up -d                 # Kafka와 PostgreSQL
-docker compose --profile apps up -d --build  # 웹·API·워커 전체
+```sh
+docker compose --profile apps up -d --build --wait
 ```
 
 웹: **http://127.0.0.1:5174**\
 API: control `8081`, ingestion `8082`, history `8083`, mapping `8084`\
-PostgreSQL: `127.0.0.1:55433`, Kafka: `127.0.0.1:9092`
+PostgreSQL: `127.0.0.1:55433`, Kafka: `127.0.0.1:9092`. Windows에서 55433이 Hyper-V 예약 포트 범위(`netsh int ipv4 show excludedportrange protocol=tcp`)에 걸리면 `.env`에 `WC_POSTGRES_PORT`로 다른 호스트 포트를 지정하세요. 컨테이너끼리는 항상 `postgres:5432`를 사용합니다.
 
-Kafka KRaft 단일 노드와 PostgreSQL 18을 사용합니다. 서비스마다 별도 DB/로그인 역할을 만들며, 원본과 DB/Kafka 데이터는 named volume에 보존합니다. 최초 DB 초기화 후 `init.sql` 수정만으로 기존 볼륨에 변경이 적용되지는 않습니다.
+`apps` 프로필의 일회성 `init` 서비스([`scripts/init-local.sh`](scripts/init-local.sh))가 백엔드보다 먼저 실행되어 서비스 키, 최초 관리자 비밀번호, 예제 Git 저장소를 named volume에 만듭니다. 이미 있으면 덮어쓰지 않으며 비밀번호는 로그에 출력하지 않습니다. 백엔드에는 필요한 파일만 `/run/secrets/*`로 읽기 전용 마운트하고, 웹 컨테이너에는 서비스 키가 없습니다.
+
+최초 관리자 기본 사용자명은 **`bheejun`**입니다. 첫 실행 전에 `.env`의 `WC_BOOTSTRAP_ADMIN_USER`로 바꿀 수 있습니다(`.env.example` 참고). 초기 비밀번호는 필요할 때 직접 읽습니다.
+
+```sh
+docker compose --profile apps run --rm --no-deps --entrypoint sh init -c 'cat /secrets/admin-password'
+```
+
+로그인 후 **계정·권한**에서 비밀번호 변경, 사용자 생성, 프로젝트 역할 지정을 할 수 있습니다.
+
+Kafka KRaft 단일 노드와 PostgreSQL 18을 사용합니다. 서비스마다 별도 DB/로그인 역할을 만들며, 상태는 모두 named volume에 보존합니다: `postgres-data`, `kafka-data`(메시지·consumer offset), `raw-data`(원본), `secrets`, `git-fixture`. 최초 DB 초기화 후 `init.sql` 수정만으로 기존 볼륨에 변경이 적용되지는 않습니다.
+
+```sh
+docker compose up -d --wait                           # Kafka와 PostgreSQL만
+docker compose --profile apps up -d --build --wait    # 코드 변경 후 다시 빌드·교체(데이터 유지)
+docker compose --profile apps logs -f control         # 서비스 로그
+docker compose --profile apps down                    # 전체 종료: 볼륨 유지
+docker compose --profile apps down -v                 # 이 프로젝트의 볼륨까지 삭제(초기화, 새 비밀번호 생성)
+```
 
 기존 Compose 볼륨에 mapping 서비스를 추가할 때는 먼저 아래 명령으로 새 DB를 준비합니다. 기존 데이터는 유지됩니다.
 
-```powershell
-Get-Content infra/postgres/mapping-bootstrap.sql | docker compose exec -T postgres psql -U postgres -d postgres -v ON_ERROR_STOP=1
+```sh
+docker compose exec -T postgres psql -U postgres -d postgres -v ON_ERROR_STOP=1 < infra/postgres/mapping-bootstrap.sql
 ```
-
-이 작업 PC에는 Docker가 설치되어 있지 않아 **Compose의 컨테이너 실행은 미검증**입니다. 아래 Windows 실행 경로에서 실제 PostgreSQL·Kafka 연동을 검증했습니다.
-
-### B. Windows 네이티브 개발 환경
-
-필수: Java 21+, Node.js 22.12+ 또는 24, Git, PostgreSQL 18 도구. Maven은 Wrapper가 내려받습니다. PostgreSQL은 기존 설치의 데이터를 사용하지 않고 `.local/postgres`에 별도 개발 클러스터를 만듭니다. 도구 경로를 자동으로 찾지 못하면 `WC_PG_BIN`을 지정하세요.
-
-```powershell
-cd backend
-.\mvnw.cmd package
-cd ..\frontend
-npm ci
-npm run build
-cd ..
-.\scripts\start-infra.ps1
-.\scripts\start-apps.ps1
-```
-
-`start-infra.ps1`은 영속 KRaft 브로커를 `127.0.0.1:19092`에서 시작합니다. Kafka 클러스터·메시지·consumer offset은 `.local/kafka`, PostgreSQL은 `.local/postgres`, 원본은 `.local/raw`에 보관합니다. 전체 정지·재시작 후 데이터와 로그인 세션이 유지되는 것을 실제 검증했습니다. `start-apps.ps1`은 현재 bootstrap 주소와 서비스 인증 파일을 적용합니다.
-
-기존 네이티브 환경도 `start-infra.ps1`을 다시 실행하면 mapping DB가 추가됩니다. Windows에서 실행 중인 JAR를 다시 빌드할 때는 먼저 `stop-local.ps1 -AppsOnly`로 앱을 종료하세요.
-
-```powershell
-.\scripts\stop-local.ps1 -AppsOnly   # 앱만 종료: Kafka·PostgreSQL 유지
-.\scripts\start-apps.ps1            # 빌드 후 앱 재실행
-.\scripts\stop-local.ps1            # 전체 종료: 로컬 저장 데이터 유지
-```
-
-인프라를 실행하는 A와 B는 포트가 겹치므로 동시에 사용하지 않습니다. Compose 인프라에 네이티브 앱을 붙이는 경우 `KAFKA_BOOTSTRAP_SERVERS=127.0.0.1:9092`를 설정해 이전 네이티브 브로커 주소 대신 사용하세요.
-
-로그: `.local/*.out.log`, `.local/*.err.log`, `.local/postgres.log`.
 
 ## 검증과 예제 데이터
 
-서비스 실행 후:
+서비스 실행 후, 생성된 관리자 비밀번호와 서비스 키를 현재 셸에만 전달합니다.
 
-```powershell
+```sh
+export WC_TEST_PASSWORD="$(docker compose exec -T control sh -c 'cat /run/secrets/admin-password')"
+export WC_SERVICE_KEY="$(docker compose exec -T control sh -c 'cat /run/secrets/service-key')"
 node scripts/smoke.mjs
 node scripts/mapping-smoke.mjs
 ```
 
 독립적인 테스트 프로젝트를 만들고 4개 원천을 수집합니다. 멱등성, 동시 수정, 원본 조회, 다른 프로젝트 ID로 근거 조회 차단, 시간 미상 처리, 중복 파일과 서로 다른 줄의 동일 로그, 늦은 도착 중 고정 페이지 조회를 검사합니다. 결과는 `.local/smoke-result.json`에 저장합니다. 테스트 데이터를 보존하므로 웹에서도 확인할 수 있습니다.
 
-```powershell
+```sh
 python -m pip install -r scripts/requirements-dev.txt
 python scripts/validate-contracts.py
 ```
@@ -115,19 +97,19 @@ python scripts/validate-contracts.py
 
 브라우저에서 제안·승인, 390px iframe viewport에서 근거 카드와 승인 철회를 확인했습니다. [대상 매핑 검토 화면](docs/screenshots/mapping-review.png).
 
-네이티브 환경에서 `.\scripts\recovery-check.ps1`을 실행하면 history 서비스를 중지한 동안 수집을 완료하고, 재시작 후 Kafka backlog가 반영되는지 확인합니다. 먼저 `smoke.mjs`를 실행해야 합니다.
+`sh scripts/recovery-check.sh`는 history·normalizer 컨테이너를 중지한 동안 수집을 완료하고, 재시작 후 Kafka backlog가 반영되는지 확인합니다. 먼저 `smoke.mjs`를 실행해야 합니다.
 
 데스크톱 및 390px iframe viewport에서 반응형 화면과 메뉴를 확인했습니다. [타임라인 화면](docs/screenshots/timeline.png), [모바일 화면](docs/screenshots/mobile.png).
 
 ### 사용자 권한과 재시작 검증
 
-```powershell
+```sh
 node scripts/entity-smoke.mjs       # 매핑 22 + 대상/라벨 23
 node scripts/auth-smoke.mjs         # 사용자·권한 23
-.\scripts\persistence-check.ps1   # 전체 재시작 후 데이터·세션 대조
+sh scripts/persistence-check.sh     # 모든 컨테이너 재생성 후 데이터·세션·Kafka 대조
 ```
 
-수집 19개를 포함한 기존 통합 64개와 새 인증·권한 검사 23개를 제공합니다. 백업·격리 DB 복원 절차는 [영속 실행 안내](docs/security-runtime.md#영속성이전백업)를 참고하세요. GitHub Actions에는 Compose 재생성 검증을 정의했습니다. 로컬 Docker는 설치돼 있지 않아 컨테이너 실행은 별도 CI 확인이 필요합니다.
+수집 19개를 포함한 기존 통합 64개와 새 인증·권한 검사 23개를 제공합니다. 백업·격리 DB 복원 절차는 [영속 실행 안내](docs/security-runtime.md#영속성이전백업)를 참고하세요. GitHub Actions `compose` 작업이 같은 Compose 구성으로 빌드·통합 검사·복구·재생성·백업 복원 검증을 실행합니다.
 
 ## 개발 구성
 
@@ -139,11 +121,11 @@ backend/
   ingestion-service/        업로드·작업 API, 유형별 수집 워커
   history-service/          정규화, 공통 이력, 스냅샷 조회, 원본 근거
   mapping-service/          대상 연결·통합 타임라인, 기록 라벨·철회, 불변 판단 저널
-  local-kafka/              Windows 개발용 임시 Kafka
+  local-kafka/              (이전 Windows 네이티브 실행용 Kafka, 현재 미사용)
 contracts/                  공통 TemporalRecord JSON Schema
-fixtures/                   JSONL·CSV·테스트 Git 저장소
+fixtures/                   JSONL·CSV 예제(테스트 Git 저장소는 init 서비스가 볼륨에 생성)
 infra/postgres/             로컬 DB 초기화
-scripts/                    실행·종료·통합 검증
+scripts/                    초기화·통합 검증·백업(POSIX sh, Node.js)
 ```
 
 DB 계정은 `wc_control / local-control`, `wc_ingestion / local-ingestion`, `wc_history / local-history`, `wc_mapping / local-mapping`입니다. 원천 예제 DB `wc_fixture`는 `wc_reader / local-reader`로 읽습니다. 이 값과 DB 비밀번호는 로컬 예제 전용입니다. `.env.example`을 참고하세요. 브라우저는 세션·CSRF로 인증하며, 서비스 간 내부 경로는 별도의 서비스 키를 사용합니다. 웹 프록시는 공통 API key를 주입하지 않습니다.

@@ -1,4 +1,10 @@
 name: wisechronicle
+# Backend readiness, so `up --wait` returns only when the APIs and workers can serve.
+x-health: &health
+  interval: 5s
+  timeout: 5s
+  retries: 30
+  start_period: 120s
 services:
   postgres:
     restart: unless-stopped
@@ -6,7 +12,7 @@ services:
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: local-postgres
-    ports: ["127.0.0.1:55433:5432"]
+    ports: ["127.0.0.1:${WC_POSTGRES_PORT:-55433}:5432"]
     volumes:
       - postgres-data:/var/lib/postgresql
       - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/001-init.sql:ro
@@ -40,8 +46,16 @@ services:
       interval: 10s
       timeout: 10s
       retries: 20
+  init:
+    # One-shot preparation of secrets and the Git fixture. Existing values are never overwritten.
+    profiles: [apps]
+    image: alpine/git:v2.49.1
+    entrypoint: ["sh", "-c", "sh /init-local.sh secrets /secrets 10001 && sh /init-local.sh git-fixture /git 10001"]
+    volumes:
+      - ./scripts/init-local.sh:/init-local.sh:ro
+      - secrets:/secrets
+      - git-fixture:/git
   control:
-    secrets: [service-key, admin-password]
     restart: unless-stopped
     profiles: [apps]
     build: {context: ./backend, args: {SERVICE: control-service}}
@@ -53,12 +67,18 @@ services:
       WC_COOKIE_SECURE: ${WC_COOKIE_SECURE:-false}
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       WC_SERVICE_KEY_FILE: /run/secrets/service-key
+    volumes:
+      - {type: volume, source: secrets, target: /run/secrets/service-key, read_only: true, volume: {subpath: service-key}}
+      - {type: volume, source: secrets, target: /run/secrets/admin-password, read_only: true, volume: {subpath: admin-password}}
     ports: ["127.0.0.1:8081:8081"]
+    healthcheck:
+      <<: *health
+      test: [CMD-SHELL, 'curl -fsS http://localhost:8081/actuator/health/readiness >/dev/null']
     depends_on:
+      init: {condition: service_completed_successfully}
       postgres: {condition: service_healthy}
       kafka: {condition: service_healthy}
   ingestion:
-    secrets: [service-key]
     restart: unless-stopped
     profiles: [apps]
     build: {context: ./backend, args: {SERVICE: ingestion-service}}
@@ -72,13 +92,19 @@ services:
       RAW_STORAGE_ROOT: /data/raw
       SOURCE_DB_URL: jdbc:postgresql://postgres:5432/wc_fixture
       GIT_REPOSITORY: /data/git
-    volumes: ["raw-data:/data/raw", "./fixtures/git:/data/git:ro"]
+    volumes:
+      - raw-data:/data/raw
+      - {type: volume, source: git-fixture, target: /data/git, read_only: true}
+      - {type: volume, source: secrets, target: /run/secrets/service-key, read_only: true, volume: {subpath: service-key}}
     ports: ["127.0.0.1:8082:8082"]
+    healthcheck:
+      <<: *health
+      test: [CMD-SHELL, 'curl -fsS http://localhost:8082/actuator/health/readiness >/dev/null']
     depends_on:
+      init: {condition: service_completed_successfully}
       postgres: {condition: service_healthy}
       kafka: {condition: service_healthy}
   collector-files:
-    secrets: [service-key]
     restart: unless-stopped
     profiles: [apps]
     build: {context: ./backend, args: {SERVICE: ingestion-service}}
@@ -86,12 +112,18 @@ services:
       <<: *ingestion-env
       COLLECTOR_ENABLED: "true"
       COLLECTOR_TYPES: LOG_FILE,CSV,GIT
-    volumes: ["raw-data:/data/raw", "./fixtures/git:/data/git:ro"]
+    volumes:
+      - raw-data:/data/raw
+      - {type: volume, source: git-fixture, target: /data/git, read_only: true}
+      - {type: volume, source: secrets, target: /run/secrets/service-key, read_only: true, volume: {subpath: service-key}}
+    healthcheck:
+      <<: *health
+      test: [CMD-SHELL, 'curl -fsS http://localhost:8082/actuator/health/readiness >/dev/null']
     depends_on:
+      init: {condition: service_completed_successfully}
       postgres: {condition: service_healthy}
       kafka: {condition: service_healthy}
   collector-db:
-    secrets: [service-key]
     restart: unless-stopped
     profiles: [apps]
     build: {context: ./backend, args: {SERVICE: ingestion-service}}
@@ -99,12 +131,17 @@ services:
       <<: *ingestion-env
       COLLECTOR_ENABLED: "true"
       COLLECTOR_TYPES: POSTGRESQL
-    volumes: ["raw-data:/data/raw"]
+    volumes:
+      - raw-data:/data/raw
+      - {type: volume, source: secrets, target: /run/secrets/service-key, read_only: true, volume: {subpath: service-key}}
+    healthcheck:
+      <<: *health
+      test: [CMD-SHELL, 'curl -fsS http://localhost:8082/actuator/health/readiness >/dev/null']
     depends_on:
+      init: {condition: service_completed_successfully}
       postgres: {condition: service_healthy}
       kafka: {condition: service_healthy}
   history:
-    secrets: [service-key]
     restart: unless-stopped
     profiles: [apps]
     build: {context: ./backend, args: {SERVICE: history-service}}
@@ -116,13 +153,18 @@ services:
       RAW_STORAGE_ROOT: /data/raw
       NORMALIZER_ENABLED: "false"
       WC_SERVICE_KEY_FILE: /run/secrets/service-key
-    volumes: ["raw-data:/data/raw"]
+    volumes:
+      - raw-data:/data/raw
+      - {type: volume, source: secrets, target: /run/secrets/service-key, read_only: true, volume: {subpath: service-key}}
     ports: ["127.0.0.1:8083:8083"]
+    healthcheck:
+      <<: *health
+      test: [CMD-SHELL, 'curl -fsS http://localhost:8083/actuator/health/readiness >/dev/null']
     depends_on:
+      init: {condition: service_completed_successfully}
       postgres: {condition: service_healthy}
       kafka: {condition: service_healthy}
   normalizer:
-    secrets: [service-key]
     restart: unless-stopped
     profiles: [apps]
     build: {context: ./backend, args: {SERVICE: history-service}}
@@ -134,12 +176,17 @@ services:
       RAW_STORAGE_ROOT: /data/raw
       NORMALIZER_ENABLED: "true"
       WC_SERVICE_KEY_FILE: /run/secrets/service-key
-    volumes: ["raw-data:/data/raw"]
+    volumes:
+      - raw-data:/data/raw
+      - {type: volume, source: secrets, target: /run/secrets/service-key, read_only: true, volume: {subpath: service-key}}
+    healthcheck:
+      <<: *health
+      test: [CMD-SHELL, 'curl -fsS http://localhost:8083/actuator/health/readiness >/dev/null']
     depends_on:
+      init: {condition: service_completed_successfully}
       postgres: {condition: service_healthy}
       kafka: {condition: service_healthy}
   mapping:
-    secrets: [service-key]
     restart: unless-stopped
     profiles: [apps]
     build: {context: ./backend, args: {SERVICE: mapping-service}}
@@ -150,8 +197,14 @@ services:
       HISTORY_URL: http://history:8083
       CONTROL_URL: http://control:8081
       WC_SERVICE_KEY_FILE: /run/secrets/service-key
+    volumes:
+      - {type: volume, source: secrets, target: /run/secrets/service-key, read_only: true, volume: {subpath: service-key}}
     ports: ["127.0.0.1:8084:8084"]
+    healthcheck:
+      <<: *health
+      test: [CMD-SHELL, 'curl -fsS http://localhost:8084/actuator/health/readiness >/dev/null']
     depends_on:
+      init: {condition: service_completed_successfully}
       postgres: {condition: service_healthy}
       kafka: {condition: service_healthy}
   web:
@@ -164,9 +217,5 @@ volumes:
   postgres-data:
   kafka-data:
   raw-data:
-
-secrets:
-  service-key:
-    file: ./.local/secrets/service-key
-  admin-password:
-    file: ./.local/secrets/admin-password
+  secrets:
+  git-fixture:
