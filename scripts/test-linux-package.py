@@ -162,7 +162,7 @@ class LifecycleTests(unittest.TestCase):
              self.assertRaisesRegex(RuntimeError, "simulated archive failure"):
             self.install.backup(self.root / "failed-backup")
         self.assertEqual(calls[1], ("stop", "--timeout", "90"))
-        self.assertEqual(calls[-1], ("start", "--wait", "--wait-timeout", "300", "postgres", "kafka", "control"))
+        self.assertEqual(calls[-1], ("up", "-d", "--no-recreate", "--no-build", "--pull", "never", "--wait", "--wait-timeout", "300", "postgres", "kafka", "control"))
         self.assertFalse((self.root / "failed-backup/manifest.json").exists())
 
     def test_diagnostics_only_include_allowlisted_status_fields(self):
