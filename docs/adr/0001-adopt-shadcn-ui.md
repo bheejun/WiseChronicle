@@ -111,6 +111,8 @@ Playwright 스크립트로 다음을 확인했습니다. 저장 요청은 보내
 
 CSS 증가분 가운데 utilities 레이어는 24.1 kB입니다(측정). 나머지는 `@property` 선언과 토큰입니다. JS 증가분의 대부분은 `tailwind-merge`로 추정합니다. 패키지별로 나눠 측정하지는 않았습니다. 이 앱은 내부 업무 도구라 첫 로딩 크기보다 화면 일관성이 더 중요하다고 봅니다. 다른 화면을 옮기면 기존 CSS가 줄어드므로 CSS 순증은 줄어듭니다(추정).
 
+공존 설정을 지운 최종 빌드(`feat/shadcn-app-port`)는 CSS 101.25 kB(gzip 25.51 kB), JS 426.46 kB(gzip 127.98 kB)입니다. 직전 3413b50의 CSS 101.18 kB(gzip 26.44 kB), JS 416.85 kB(gzip 125.58 kB)보다 CSS gzip은 0.93 kB 줄고 JS gzip은 2.40 kB 늘었습니다(측정). 두 빌드의 CSS에는 PR #8의 Pretendard `@font-face` 규칙 92개(48.16 kB)가 똑같이 들어 있습니다. JS 증가분은 App의 클래스 문자열입니다. App이 새로 가져온 모듈은 없고 `App.tsx` 원본이 24.2 kB에서 35.2 kB로 늘었습니다(추정).
+
 ### 전역 CSS와의 공존 기간
 
 - 공존하는 동안 유틸리티는 `!important`입니다. 기존 CSS로 새 화면을 덮어쓰기 어렵습니다. 반대로 새 화면이 기존 화면을 덮어쓰는 일도 없습니다.
@@ -163,7 +165,14 @@ CSS 증가분 가운데 utilities 레이어는 24.1 kB입니다(측정). 나머�
 
 이전 작업입니다. 화면마다 PR 하나로 나누고, 앞 PR 위에 쌓습니다.
 
-1. EntityWorkbench를 옮기고 `mapping.css`, `entity.css`를 지웁니다.
-2. 로그인(Auth)과 계정·권한 창(AccessSettings)을 옮기고 `auth.css`를 지웁니다.
-3. App 공통 레이아웃을 옮긴 뒤 `ui.css`를 `@import "tailwindcss"`로 바꾸고 `important`, `[data-ui='shadcn']`, `style.css`를 지웁니다.
+1. 완료(PR #9). EntityWorkbench를 옮기고 `mapping.css`, `entity.css`를 지웠습니다.
+2. 완료(PR #10). 로그인(Auth)과 계정·권한 창(AccessSettings)을 옮겼습니다. `auth.css`에는 App 상단 계정 버튼 규칙만 남겼다가 3단계에서 지웠습니다.
+3. 완료(`feat/shadcn-app-port`). App 공통 레이아웃(사이드바, 상단 바, 통계, 타임라인, 원천, 작업 표, 저널, 모달)을 옮겼습니다. 모달은 shadcn `Dialog`를 씁니다. `ui.css`는 `@import "tailwindcss"` 한 줄로 바뀌어 preflight가 켜지고 `important`가 빠졌습니다. `[data-ui='shadcn']` 초기화와 모든 `data-ui` 속성, `style.css`, `auth.css`를 지웠습니다. 이제 `frontend/src`의 CSS는 `ui.css` 하나이고 `main.tsx`에서 한 번만 가져옵니다.
 4. Docker Compose 전환(PR #6)과 글꼴(PR #8)이 병합되면 `feat/shadcn-ui`를 그 위로 옮기고, CI와 Compose로 띄운 화면을 다시 확인합니다.
+
+공존 설정은 남아 있지 않습니다. 다만 preflight를 켜면서 base 레이어에 다음을 고정했습니다. 모든 화면이 이 값에 맞춰져 있기 때문입니다.
+
+- `html`의 글자 크기 14px. Tailwind의 rem 단위(`p-4`, `text-xs` 등)가 이 값을 기준으로 계산됩니다. 16px로 바뀌면 모든 화면이 약 14% 커집니다.
+- `html`의 줄 높이 `normal`. preflight 기본값은 1.5입니다.
+- 활성 버튼의 `cursor: pointer`. preflight는 버튼 커서를 `default`로 둡니다.
+- `input`, `select`의 글자색 `--secondary-foreground`. 기존 전역 CSS가 값 글자색을 지정했고, 지정이 없으면 회색 레이블 색을 물려받습니다.
