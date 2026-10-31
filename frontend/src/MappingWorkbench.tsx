@@ -3,8 +3,6 @@ import type { FormEvent } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRight, Check, Database, FileText, Link2, Plus, X } from 'lucide-react'
 import { api, command } from './api'
-// EntityWorkbench still borrows .mapping-status, .evidence-caveat, .review-buttons and .checksum from here.
-import './mapping.css'
 import './ui.css'
 import { usePermission } from './Auth'
 import { cn } from '@/lib/utils'
