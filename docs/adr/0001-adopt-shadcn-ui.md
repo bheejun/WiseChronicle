@@ -1,10 +1,10 @@
 # 0001. 프런트엔드 UI 컴포넌트로 shadcn/ui 도입
 
-- 상태: Proposed
+- 상태: Accepted (2026-10-31)
 - 날짜: 2026-10-31
-- 결정자: 미정 (프런트엔드 소유자)
+- 결정자: bheejun
 - 관련: 브랜치 `feat/shadcn-ui` (기준 `main`), 스크린샷 `docs/screenshots/shadcn-prototype/`
-- 이력: 프로토타입은 `feat/shadcn-ui-mapping-prototype`(dec9c92)에서 만들었습니다. PR #1로 실수로 병합되었다가 4a1e511로 되돌려졌고, `feat/shadcn-ui`가 그 되돌리기를 다시 되돌려 `main` 위에 복원했습니다. 결정 전에는 병합하지 않습니다.
+- 이력: 프로토타입은 `feat/shadcn-ui-mapping-prototype`(dec9c92)에서 만들었습니다. PR #1로 실수로 병합되었다가 4a1e511로 되돌려졌고, `feat/shadcn-ui`가 그 되돌리기를 다시 되돌려 `main` 위에 복원했습니다. 2026-10-31에 도입이 확정되었습니다.
 
 ## 배경
 
@@ -20,7 +20,7 @@
 
 ## 결정
 
-shadcn/ui(new-york 스타일, Tailwind CSS v4)를 컴포넌트 기반으로 도입하는 것을 제안합니다. 기존 화면은 한 번에 하나씩 옮깁니다. 이전하는 동안 기존 전역 CSS와 함께 둡니다.
+shadcn/ui(new-york 스타일, Tailwind CSS v4)를 컴포넌트 기반으로 도입합니다. 기존 화면은 한 번에 하나씩 옮깁니다. 이전하는 동안 기존 전역 CSS와 함께 둡니다.
 
 이번 프로토타입은 "대상 매핑" 화면(`src/MappingWorkbench.tsx`)만 옮겼습니다. 동작, API 호출, 한국어 문구, 권한별 버튼 노출은 그대로이고 마크업과 스타일만 바꿨습니다. EntityWorkbench, AccessSettings, Auth, App 레이아웃, 백엔드는 바꾸지 않았습니다.
 
@@ -156,17 +156,14 @@ CSS 증가분 가운데 utilities 레이어는 24.1 kB입니다(측정). 나머�
 
 2026-10-31에 정한 것입니다.
 
-1. 글자 크기가 약 1px 커진 것과 보조 글자색 대비(3.40:1)는 그대로 받아들입니다.
-2. 글꼴은 폐쇄망에 반입할 수 있는 Pretendard를 빌드에 포함합니다(PR #8).
+1. 도입을 확정합니다(Accepted).
+2. 글자 크기가 약 1px 커진 것과 보조 글자색 대비(3.40:1)는 그대로 받아들입니다.
+3. 글꼴은 폐쇄망에 반입할 수 있는 Pretendard를 빌드에 포함합니다(PR #8).
+4. 나머지 화면은 아래 순서로 옮깁니다. 작은 화면부터 옮겨 방식을 다듬고, 모든 화면이 공유하는 공통 레이아웃과 `style.css`는 마지막에 한 번에 바꿉니다.
 
-아직 정하지 않은 것입니다.
+이전 작업입니다. 화면마다 PR 하나로 나누고, 앞 PR 위에 쌓습니다.
 
-1. 나머지 화면을 어떤 순서로 옮길지. 제안은 EntityWorkbench, 로그인과 계정·권한 창, App 공통 레이아웃 순입니다. 작은 화면부터 옮겨 방식을 다듬고, 모든 화면이 공유하는 공통 레이아웃과 `style.css`는 마지막에 한 번에 바꿉니다.
-2. 이 ADR을 Accepted로 바꿀지.
-
-Accepted가 되면 할 일입니다.
-
-1. EntityWorkbench를 옮기고 `mapping.css`를 지웁니다.
-2. App을 옮긴 뒤 `ui.css`를 `@import "tailwindcss"`로 바꾸고 `important`, `[data-ui='shadcn']`, 기존 CSS 4개를 지웁니다.
-3. Docker Compose 전환(PR #6)이 병합되면 `feat/shadcn-ui`를 그 위로 옮기고, `compose`, `linux-package` 작업이 끝까지 통과하는지와 Compose로 띄운 화면을 다시 확인합니다.
-4. 이번 화면 비교에 쓴 스크린샷 스크립트를 화면 회귀 확인용으로 레포에 둘지 정합니다.
+1. EntityWorkbench를 옮기고 `mapping.css`, `entity.css`를 지웁니다.
+2. 로그인(Auth)과 계정·권한 창(AccessSettings)을 옮기고 `auth.css`를 지웁니다.
+3. App 공통 레이아웃을 옮긴 뒤 `ui.css`를 `@import "tailwindcss"`로 바꾸고 `important`, `[data-ui='shadcn']`, `style.css`를 지웁니다.
+4. Docker Compose 전환(PR #6)과 글꼴(PR #8)이 병합되면 `feat/shadcn-ui`를 그 위로 옮기고, CI와 Compose로 띄운 화면을 다시 확인합니다.
