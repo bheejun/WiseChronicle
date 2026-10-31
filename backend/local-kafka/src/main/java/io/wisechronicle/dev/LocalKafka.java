@@ -39,8 +39,8 @@ public class LocalKafka {
         properties.putAll(Map.of("offsets.topic.replication.factor","1","transaction.state.log.replication.factor","1",
             "transaction.state.log.min.isr","1","auto.create.topics.enable","false","num.partitions","6",
             "group.initial.rebalance.delay.ms","0","log.retention.hours","168","log.flush.interval.messages","1"));
-        // Windows cannot rename memory-mapped segment files, so retention deletion fails every log dir (KAFKA-1194).
-        if(System.getProperty("os.name").startsWith("Windows")) properties.put("log.retention.ms","-1");
+        // Windows cannot rename memory-mapped segment files, so retention deletion and compaction fail every log dir (KAFKA-1194).
+        if(System.getProperty("os.name").startsWith("Windows")) properties.putAll(Map.of("log.retention.ms","-1","log.cleaner.enable","false"));
         var server=new KafkaRaftServer(new KafkaConfig(properties),Time.SYSTEM);
         Runtime.getRuntime().addShutdownHook(new Thread(server::shutdown));
         server.startup();
