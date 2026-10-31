@@ -125,7 +125,7 @@ CSS 증가분 가운데 utilities 레이어는 24.1 kB입니다(측정). 나머�
 ### 오프라인 설치형 빌드
 
 - 이미지 빌드는 인터넷이 있는 준비 환경에서 `npm ci`로 합니다(`docs/operating-policy.md`, `frontend/Dockerfile`). 이 방식은 바뀌지 않습니다.
-- Tailwind v4는 네이티브 바이너리(`@tailwindcss/oxide`, `lightningcss`)를 씁니다. Docker 빌드 이미지 `node:24-alpine`에 필요한 `linux-x64-musl`과 `linux-arm64-musl` 항목이 `package-lock.json`에 있는 것을 확인했습니다. 다만 Alpine 이미지 빌드를 실제로 돌려보지는 않았습니다.
+- Tailwind v4는 네이티브 바이너리(`@tailwindcss/oxide`, `lightningcss`)를 씁니다. Docker 빌드 이미지 `node:24-alpine`에 필요한 `linux-x64-musl`과 `linux-arm64-musl` 항목이 `package-lock.json`에 있는 것을 확인했습니다. GitHub Actions의 `compose`, `linux-package` 작업이 이 브랜치로 `frontend/Dockerfile`(`node:24-alpine`) 이미지 안에서 `vite build`를 통과했습니다(PR #1, 실행 41189061309). 두 작업은 이후 백엔드 스모크 단계에서 실패하지만, 같은 실패가 기준 브랜치 `feat/auth-persistence-linux`에도 있습니다(실행 41188936458, "인증 서비스에 연결할 수 없습니다").
 - 런타임에는 새 네트워크 의존이 없습니다. CSS는 빌드 때 정적으로 생성됩니다.
 - 기존부터 있던 문제가 하나 있습니다. Google Fonts `@import`는 폐쇄망에서 실패해 `sans-serif`로 떨어집니다. 이번 변경과 무관하지만 토큰이 이 글꼴을 전제합니다. `@fontsource/dm-sans`, `@fontsource/noto-sans-kr` 같은 자체 호스팅으로 바꿀지 별도로 정해야 합니다.
 
@@ -163,5 +163,5 @@ Accepted가 되면 할 일입니다.
 
 1. EntityWorkbench를 옮기고 `mapping.css`를 지웁니다.
 2. App을 옮긴 뒤 `ui.css`를 `@import "tailwindcss"`로 바꾸고 `important`, `[data-ui='shadcn']`, 기존 CSS 4개를 지웁니다.
-3. `node:24-alpine` Docker 빌드와 `scripts/package-linux.py` 패키징을 실제로 돌려 확인합니다.
+3. 기준 브랜치의 CI 스모크 실패를 고친 뒤 `compose`, `linux-package` 작업이 끝까지 통과하는지 확인합니다.
 4. 이번 화면 비교에 쓴 스크린샷 스크립트를 화면 회귀 확인용으로 레포에 둘지 정합니다.
