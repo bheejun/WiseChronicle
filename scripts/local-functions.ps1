@@ -17,6 +17,7 @@ function Start-WcProcess($Name, $Executable, $Arguments, $Directory) {
     $pidFile = Join-Path $localDir "$Name.process.json"
     if (Test-Path $pidFile) {
         $saved = Get-Content $pidFile -Raw | ConvertFrom-Json
+        if ($saved.workspace -ne $taskRoot) { throw 'Process metadata belongs to a different workspace.' }
         $running = Get-Process -Id $saved.id -ErrorAction SilentlyContinue
         if ($running -and $running.StartTime.ToUniversalTime().Ticks -eq ([datetime]$saved.started).ToUniversalTime().Ticks) {
             Write-Host "$Name already running ($($saved.id))"
@@ -56,7 +57,8 @@ function Wait-WcHealth($Port, $Name) {
         Assert-WcProcess $Name
         try {
             $result = Invoke-RestMethod "http://127.0.0.1:$Port/actuator/health" -TimeoutSec 2
-            if ($result.status -eq 'UP') { return }
+            $ready = Invoke-RestMethod "http://127.0.0.1:$Port/actuator/health/readiness" -TimeoutSec 2
+            if ($result.status -eq 'UP' -and $ready.status -eq 'UP') { return }
         } catch { }
         Start-Sleep -Milliseconds 500
     }

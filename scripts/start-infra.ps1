@@ -1,4 +1,4 @@
-# Native Windows development fallback. Docker Compose is the persistent Kafka environment.
+# Native Windows development environment with persistent PostgreSQL and Kafka.
 . "$PSScriptRoot/local-functions.ps1"
 $pgBin = Find-PostgresBin
 $pgData = Join-Path $localDir 'postgres'
@@ -37,6 +37,7 @@ Start-WcProcess 'kafka' $java "-Xms256m -Xmx768m -cp `"$classpath;$dependencies`
 $deadline = (Get-Date).AddSeconds(45)
 $bootstrap = $null
 while ((Get-Date) -lt $deadline) {
+    Assert-WcProcess 'kafka'
     $ready = Get-Content (Join-Path $localDir 'kafka.out.log') -ErrorAction SilentlyContinue |
         Select-String '^LOCAL_KAFKA_READY (.+)$' | Select-Object -Last 1
     if ($ready) { $bootstrap = $ready.Matches[0].Groups[1].Value; break }
@@ -44,4 +45,4 @@ while ((Get-Date) -lt $deadline) {
 }
 if (!$bootstrap) { throw 'Kafka did not become ready. See .local/kafka.*.log.' }
 Set-Content (Join-Path $localDir 'kafka.bootstrap') $bootstrap -Encoding utf8
-Write-Host "PostgreSQL: 127.0.0.1:55433 | Kafka: $bootstrap (native broker is ephemeral)"
+Write-Host "PostgreSQL: 127.0.0.1:55433 | Kafka: $bootstrap | durable data: .local/postgres, .local/kafka, .local/raw"
