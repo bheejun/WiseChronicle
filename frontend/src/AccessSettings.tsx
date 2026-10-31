@@ -4,7 +4,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { X } from 'lucide-react'
 import { api, command } from './api'
 import { roleNames, useAuth, usePermission } from './Auth'
-import './ui.css'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
@@ -43,7 +42,7 @@ export default function AccessSettings({ project, close }: { project: string; cl
   }
   const failure = error || members.error?.message || users.error?.message
   return <Dialog open onOpenChange={open => { if (!open) close() }}>
-    <DialogContent data-ui="shadcn" aria-modal="true" aria-describedby={undefined} showCloseButton={false}
+    <DialogContent aria-modal="true" aria-describedby={undefined} showCloseButton={false}
       onInteractOutside={event => event.preventDefault()}
       className="top-0 right-0 left-auto h-full w-full max-w-[540px] translate-x-0 translate-y-0 content-start gap-0 overflow-y-auto rounded-none border-0 border-l p-5 font-sans text-foreground sm:max-w-[540px] sm:p-7">
       <div className="mb-5 flex items-center justify-between">

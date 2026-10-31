@@ -3,10 +3,9 @@ import type { FormEvent } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRight, Check, Database, FileText, Link2, Plus, X } from 'lucide-react'
 import { api, command } from './api'
-import './ui.css'
 import { usePermission } from './Auth'
 import { cn } from '@/lib/utils'
-import { Alert } from '@/components/ui/alert'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -69,7 +68,7 @@ function useProof(project: string, selection?: Endpoint) {
 const StatusBadge = ({ status }: { status: string }) =>
   <Badge className={cn('rounded-md border-0 font-medium', statusTones[status])}>{statuses[status]}</Badge>
 const ErrorAlert = ({ message }: { message: string }) =>
-  <Alert variant="destructive" className="border-destructive/20 bg-destructive-surface text-xs">{message}</Alert>
+  <Alert variant="destructive" className="border-destructive/20 bg-destructive-surface text-xs"><AlertDescription className="text-xs text-destructive">{message}</AlertDescription></Alert>
 const Caveat = ({ children }: { children: string }) =>
   <p className="my-3 rounded-md bg-warning-surface p-2.5 text-xs leading-relaxed text-warning">{children}</p>
 const Hint = ({ children }: { children: string }) => <p className="py-5 text-xs leading-loose text-muted-foreground">{children}</p>
@@ -97,7 +96,7 @@ export default function MappingWorkbench({ project, sources, openEntity }: { pro
     void client.invalidateQueries({ queryKey: ['mapping-audit', project] })
     void client.invalidateQueries({ queryKey: ['journal', project] })
   }
-  return <div data-ui="shadcn" className="grid gap-4 font-sans text-foreground">
+  return <div className="grid gap-4 font-sans text-foreground">
     {notice && <div role="status" className="flex items-center justify-between gap-2 rounded-md border border-info/20 bg-info-surface px-4 py-3 text-xs text-info">{notice}
       <Button variant="ghost" size="icon-sm" aria-label="매핑 알림 닫기" onClick={() => setNotice('')}><X /></Button></div>}
     <Card className="gap-0 overflow-hidden rounded-lg py-0 shadow-none">
@@ -217,7 +216,7 @@ function ProofCard({ title, selection, proof, error, sources }: { title: string;
     {!selection ? <Hint>식별자를 선택하세요.</Hint> : <>
       <div className="my-4 grid gap-1.5 text-xs wrap-anywhere"><strong className="text-lg font-semibold text-accent-foreground">{selection.value}</strong><span className="text-muted-foreground">{sources.find(s => s.source_id === selection.sourceId)?.name || selection.sourceId}</span><code className="font-mono text-[11px] text-muted-foreground">{selection.namespace} · {selection.fieldPath}</code></div>
       {error ? <ErrorAlert message={error} /> : !proof ? <Hint>원본 근거를 확인하고 있습니다…</Hint> : <>
-        <dl className="grid grid-cols-[1fr_1.2fr] gap-2.5 text-xs [&_dd]:m-0 [&_dd]:break-all [&_dt]:text-muted-foreground"><dt>시간 의미</dt><dd>{timeLabels[proof.record.time.basis] || proof.record.time.basis}</dd>
+        <dl className="my-3 grid grid-cols-[1fr_1.2fr] gap-2.5 text-xs [&_dd]:m-0 [&_dd]:break-all [&_dd]:text-secondary-foreground [&_dt]:text-muted-foreground"><dt>시간 의미</dt><dd>{timeLabels[proof.record.time.basis] || proof.record.time.basis}</dd>
           <dt>기록의 시각</dt><dd>{proof.record.time.shape === 'UNKNOWN' ? '시각 미상' : stamp(proof.record.time.at || proof.record.time.from)}{proof.record.time.to && ' ~ ' + stamp(proof.record.time.to)}</dd>
           <dt>수집 시각</dt><dd>{stamp(proof.record.observed_at)}</dd></dl>
         {proof.record.kind === 'STATE_SNAPSHOT' && <Caveat>이 DB 값은 수집 당시의 상태입니다. 이전 변경 이력 전체를 의미하지 않습니다.</Caveat>}

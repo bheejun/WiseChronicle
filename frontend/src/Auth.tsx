@@ -3,9 +3,6 @@ import type { FormEvent, ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Layers3, LockKeyhole } from 'lucide-react'
 import { api, ApiError, command, setCsrf } from './api'
-// auth.css still styles App's topbar account controls (.account-actions, .account-name).
-import './auth.css'
-import './ui.css'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/card'
@@ -46,7 +43,7 @@ export default function Auth({ children }: { children: ReactNode }) {
     return () => { clearInterval(timer); window.removeEventListener('wc-session-expired', clear); window.removeEventListener('wc-access-changed', access) }
   }, [reload, clear])
   async function logout() { await api('/auth/logout', command({})); clear() }
-  if (loading) return <div data-ui="shadcn" className={loginShell}><p className="text-sm text-muted-foreground">로그인 상태를 확인하고 있습니다…</p></div>
+  if (loading) return <div className={loginShell}><p className="text-sm text-muted-foreground">로그인 상태를 확인하고 있습니다…</p></div>
   if (!user) return <Login ready={reload} error={error} />
   return <AuthContext.Provider value={{ user, reload, logout }}><div key={signature.current}>{children}</div></AuthContext.Provider>
 }
@@ -60,7 +57,7 @@ function Login({ ready, error: initialError }: { ready: () => Promise<void>; err
       await ready()
     } catch (e) { setError((e as Error).message) } finally { setPending(false) }
   }
-  return <main data-ui="shadcn" className={loginShell}>
+  return <main className={loginShell}>
     <Card className="w-full max-w-[440px] gap-0 rounded-2xl px-6 py-7 shadow-[0_18px_60px] shadow-primary/10 sm:p-10">
       <CardHeader className="gap-0 px-0">
         <div className="mb-10 flex items-center gap-2.5 text-[22px] font-bold text-primary"><Layers3 size={28} /> WiseChronicle</div>

@@ -2,10 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Database, FileText, Link2, Plus, RefreshCw, Tags, X } from 'lucide-react'
 import { api, command } from './api'
-import './ui.css'
 import { useAuth, usePermission } from './Auth'
 import { cn } from '@/lib/utils'
-import { Alert } from '@/components/ui/alert'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -45,7 +44,7 @@ function useCommand() {
 }
 
 const ErrorAlert = ({ message }: { message: string }) =>
-  <Alert variant="destructive" className="border-destructive/20 bg-destructive-surface text-xs">{message}</Alert>
+  <Alert variant="destructive" className="border-destructive/20 bg-destructive-surface text-xs"><AlertDescription className="text-xs text-destructive">{message}</AlertDescription></Alert>
 const Caveat = ({ children }: { children: string }) =>
   <p className="my-3 rounded-md bg-warning-surface p-2.5 text-xs leading-relaxed text-warning">{children}</p>
 const Empty = ({ children }: { children: string }) => <p className="p-8 text-center text-xs leading-loose text-muted-foreground">{children}</p>
@@ -70,7 +69,7 @@ export default function EntityWorkbench({ project, sources, initialEntity = '' }
   useEffect(() => { if (!entity && entities.length) setEntity(entities[0].entity_id) }, [entities, entity])
   useEffect(() => { if (initialEntity) setEntity(initialEntity) }, [initialEntity])
   const current = entities.find(e => e.entity_id === entity)
-  return <div data-ui="shadcn" className="grid gap-4 font-sans text-foreground">
+  return <div className="grid gap-4 font-sans text-foreground">
     <Card className="gap-0 overflow-hidden rounded-lg py-0 shadow-none">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-4 p-4 sm:p-5">
         <div className="grid gap-2">
@@ -164,15 +163,15 @@ function EntityTimeline({ project, entity, sources, title }: { project: string; 
         {timeline.isLoading && <Empty>대상 이력을 모으고 있습니다…</Empty>}
         {ready && !records.length && <Empty>승인된 식별자에 해당하는 수집 이력이 없습니다.</Empty>}
         {visible.map(r => <article key={r.revision_id} className={cn('flex items-start gap-2.5 border-b px-3.5 py-4 sm:gap-3 sm:px-5 sm:py-4.5', detail?.revision_id === r.revision_id && 'bg-accent')}>
-          <input type="checkbox" className="mt-1.5 size-4 shrink-0 accent-primary" aria-label={`${r.event_type} 기록 선택 ${r.revision_id}`} checked={chosen.includes(r.revision_id)} disabled={!write || !ready || busy || (chosen.length >= 100 && !chosen.includes(r.revision_id))} onChange={() => toggle(r.revision_id)} />
-          <button type="button" className="flex w-full min-w-0 flex-col gap-2.5 text-left text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none sm:flex-row sm:gap-5" onClick={() => setDetail(r)}><span className="text-[11px] leading-[1.8] sm:w-38.5 sm:shrink-0">{stamp(r.time.at || r.time.from || r.observed_at)}<small className="block text-[9px] text-muted-foreground">{r.time.shape === 'UNKNOWN' ? '시각 미상 · 관측 시각에 배치' : timeBasis[r.time.basis] || r.time.basis}{r.time.shape === 'INTERVAL' && ' · 날짜 구간'}</small></span>
+          <input type="checkbox" className="mx-1 mt-1.5 size-4 shrink-0 accent-primary" aria-label={`${r.event_type} 기록 선택 ${r.revision_id}`} checked={chosen.includes(r.revision_id)} disabled={!write || !ready || busy || (chosen.length >= 100 && !chosen.includes(r.revision_id))} onChange={() => toggle(r.revision_id)} />
+          <button type="button" className="flex w-full min-w-0 flex-col gap-2.5 px-1.5 py-px text-left text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none sm:flex-row sm:gap-5" onClick={() => setDetail(r)}><span className="text-[11px] leading-[1.8] sm:w-42 sm:shrink-0">{stamp(r.time.at || r.time.from || r.observed_at)}<small className="block text-[9px] text-muted-foreground">{r.time.shape === 'UNKNOWN' ? '시각 미상 · 관측 시각에 배치' : timeBasis[r.time.basis] || r.time.basis}{r.time.shape === 'INTERVAL' && ' · 날짜 구간'}</small></span>
             <span className="grid min-w-0 flex-1 gap-2 text-xs wrap-anywhere"><strong className="flex flex-wrap items-center gap-2 font-semibold">{r.event_type}<Badge variant="outline" className="rounded-sm px-1.5 text-[9px] font-normal text-muted-foreground">{kinds[r.kind] || r.kind}</Badge></strong><span>{String(r.payload.message || r.payload.reported_value || (r.payload.state as Record<string, unknown> | undefined)?.id || r.source.id)}</span><small className="text-[10px] text-muted-foreground">{sources.find(s => s.source_id === r.source.id)?.name || r.source.id}</small>
               <span className="flex flex-wrap gap-1.5">{applied.filter(a => a.status === 'ACTIVE' && a.records.some(x => x.revision_id === r.revision_id)).map(a => <LabelChip key={a.annotation_id} review={!a.basis_current}><Tags />{a.label_name}{!a.basis_current && ' · 근거 재검토'}</LabelChip>)}</span></span></button>
         </article>)}
         {timeline.hasNextPage && <div className="px-5 pb-5"><LoadMore disabled={!ready || busy || timeline.isFetchingNextPage} onClick={() => void timeline.fetchNextPage()}>다음 기록 보기</LoadMore></div>}
       </div>{detail && <aside className="min-w-0 border-t bg-muted/40 p-4 sm:p-5 min-[1201px]:max-h-185 min-[1201px]:overflow-auto min-[1201px]:border-t-0 min-[1201px]:border-l"><div className="mb-5 flex items-center justify-between"><h3 className="text-sm font-semibold">기록과 원본 근거</h3><Button variant="ghost" size="icon-sm" aria-label="대상 기록 상세 닫기" onClick={() => setDetail(undefined)}><X /></Button></div>
         <Badge variant="outline" className="rounded-sm px-1.5 text-[9px] font-normal text-muted-foreground">{kinds[detail.kind]}</Badge><h3 className="my-3.5 text-sm font-semibold">{detail.event_type}</h3>
-        <dl className="grid grid-cols-[1fr_1.2fr] gap-2.5 text-xs [&_dd]:m-0 [&_dd]:wrap-anywhere [&_dt]:text-muted-foreground"><dt>원천 시각</dt><dd>{stamp(detail.time.at || detail.time.from)}{detail.time.to && ` ~ ${stamp(detail.time.to)}`}</dd><dt>시간 의미</dt><dd>{timeBasis[detail.time.basis] || detail.time.basis}</dd><dt>관측 시각</dt><dd>{stamp(detail.observed_at)}</dd></dl>
+        <dl className="my-3 grid grid-cols-[1fr_1.2fr] gap-2.5 text-xs [&_dd]:m-0 [&_dd]:wrap-anywhere [&_dd]:text-secondary-foreground [&_dt]:text-muted-foreground"><dt>원천 시각</dt><dd>{stamp(detail.time.at || detail.time.from)}{detail.time.to && ` ~ ${stamp(detail.time.to)}`}</dd><dt>시간 의미</dt><dd>{timeBasis[detail.time.basis] || detail.time.basis}</dd><dt>관측 시각</dt><dd>{stamp(detail.observed_at)}</dd></dl>
         {detail.kind !== 'LOG_ENTRY' && <Caveat>DB의 현재 관측 상태와 원천이 기록한 시각입니다. 그 과거 시점의 전체 상태를 복원한 기록은 아닙니다.</Caveat>}
         {detail.provenance.quality_flags.map(f => <span className="mb-2 block text-[9px] break-words text-warning" key={f}>{f}</span>)}<h4 className="mt-5 mb-2.5 text-xs font-semibold">관측한 내용</h4><Pre value={detail.payload} /><h4 className="mt-5 mb-2.5 text-xs font-semibold">원본</h4>
         {evidence.error ? <ErrorAlert message={evidence.error.message} /> : evidence.data ? <Pre value={evidence.data.raw} /> : <pre className="m-0 rounded-md border bg-muted p-3 font-mono text-[11px] leading-relaxed whitespace-pre-wrap">원본을 확인하고 있습니다…</pre>}
