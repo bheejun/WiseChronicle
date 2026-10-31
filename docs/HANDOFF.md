@@ -16,7 +16,7 @@
 | 초기 MVP 커밋 | `764fe9a` — 수집, 이벤트 저널, 대상 매핑 |
 | 통합 타임라인 도입 커밋 | `b3f1d58` — 대상 통합 타임라인, 기록 라벨링 |
 | 기존 작업 폴더 | `C:\WiseChronicle` |
-| 로컬 웹 | http://127.0.0.1:5174/ |
+| 로컬 웹 | http://127.0.0.1:5175/ |
 | 실행 방식 | `docker compose --profile apps` (Compose 프로젝트 이름 `wisechronicle`) |
 
 이 문서 커밋 이후 `main`의 HEAD는 기능 커밋보다 앞설 수 있습니다. 접속 시 `git log -3 --oneline`과 `docker compose --profile apps ps`를 다시 확인하세요. 컨테이너는 `restart: unless-stopped`이므로 Docker가 다시 시작되면 함께 올라옵니다.
@@ -121,7 +121,7 @@ docker compose --profile apps down                   # 전체 종료(volume 유�
 
 | 서비스 | 호스트 주소 | 저장소/역할 |
 |---|---|---|
-| web | `127.0.0.1:5174` | React 정적 번들, Nginx API 프록시 |
+| web | `127.0.0.1:5175` (`WC_WEB_PORT`) | React 정적 번들, Nginx API 프록시 |
 | control | `127.0.0.1:8081` | `wc_control`, 프로젝트·원천·계정 |
 | ingestion | `127.0.0.1:8082` | `wc_ingestion`, 수집 작업·원본 저장 |
 | collector-files / collector-db | (내부) | 파일·Git / PostgreSQL 수집 워커 |
@@ -138,10 +138,10 @@ Compose는 저장소 루트의 `.env`를 읽습니다([`.env.example`](../.env.e
 
 ## 6. 원격 브라우저와 로컬 데이터
 
-원격 데스크톱으로 개발 PC 화면을 보고 있다면 그 PC의 브라우저에서 `http://127.0.0.1:5174/`를 엽니다. 내 노트북 브라우저의 `127.0.0.1`은 노트북 자신을 가리킵니다. SSH 원격 개발이라면 에디터에서 **원격 5174 포트만 전달**하거나, SSH 접속이 이미 설정된 경우 클라이언트에서 다음 형태로 연결합니다.
+원격 데스크톱으로 개발 PC 화면을 보고 있다면 그 PC의 브라우저에서 `http://127.0.0.1:5175/`를 엽니다. 내 노트북 브라우저의 `127.0.0.1`은 노트북 자신을 가리킵니다. SSH 원격 개발이라면 에디터에서 **원격 5175 포트만 전달**하거나, SSH 접속이 이미 설정된 경우 클라이언트에서 다음 형태로 연결합니다.
 
 ```text
-ssh -N -L 5174:127.0.0.1:5174 <개발PC사용자>@<개발PC주소>
+ssh -N -L 5175:127.0.0.1:5175 <개발PC사용자>@<개발PC주소>
 ```
 
 웹 프록시가 세션 쿠키와 CSRF 헤더를 각 API로 전달하므로 API 네 개를 직접 노출할 필요가 없습니다. 외부 배포에는 HTTPS와 네트워크 접근 정책을 별도로 구성하세요.
@@ -263,7 +263,7 @@ git status --short --branch
 | 증상 | 확인할 항목 |
 |---|---|
 | `docker` 명령이 없음 | Docker Desktop/Engine 실행 여부, PATH(Windows: `C:\Program Files\Docker\Docker\resources\bin`) |
-| `ports are not available` | 다른 프로세스가 5174/55433/8081~8084/9092를 사용 중이거나 Windows 예약 포트 범위. 다른 프로젝트를 임의 종료하지 말고 `.env`의 `WC_POSTGRES_PORT` 등으로 조정 |
+| `ports are not available` | 다른 프로세스가 5175/55433/8081~8084/9092를 사용 중이거나 Windows 예약 포트 범위. 다른 프로젝트를 임의 종료하지 말고 `.env`의 `WC_WEB_PORT`, `WC_POSTGRES_PORT` 등으로 조정 |
 | `up --wait`가 시간 초과 | `docker compose --profile apps ps`로 unhealthy 서비스 확인 후 `logs <서비스>` |
 | init 서비스 실패 | `docker compose --profile apps logs init`. secrets·git-fixture volume 권한 확인 |
 | 새 터미널에서 git/gh/node가 없음 | 2·3절의 도구 설치와 현재 사용자 PATH 확인 |

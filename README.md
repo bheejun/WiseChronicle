@@ -39,7 +39,7 @@ DB·파일·Git에 남아 있는 시간 정보와 변경 흔적을 수집해, �
 docker compose --profile apps up -d --build --wait
 ```
 
-웹: **http://127.0.0.1:5174**\
+웹: **http://127.0.0.1:5175** (`.env`의 `WC_WEB_PORT`로 변경 가능. 5174는 프런트엔드 개발 서버 `npm run dev`가 씁니다)\
 API: control `8081`, ingestion `8082`, history `8083`, mapping `8084`\
 PostgreSQL: `127.0.0.1:55433`, Kafka: `127.0.0.1:9092`. Windows에서 55433이 Hyper-V 예약 포트 범위(`netsh int ipv4 show excludedportrange protocol=tcp`)에 걸리면 `.env`에 `WC_POSTGRES_PORT`로 다른 호스트 포트를 지정하세요. 컨테이너끼리는 항상 `postgres:5432`를 사용합니다.
 

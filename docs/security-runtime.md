@@ -10,7 +10,7 @@
 docker compose --profile apps up -d --build --wait
 ```
 
-웹은 `http://127.0.0.1:5174/`입니다. 최초 관리자 사용자명은 `bheejun`이며 첫 실행 전에 `.env`의 `WC_BOOTSTRAP_ADMIN_USER`로 변경할 수 있습니다. 일회성 `init` 서비스([`scripts/init-local.sh`](../scripts/init-local.sh))가 **처음 한 번만** `secrets` volume에 `admin-password`와 `service-key`를 생성합니다. 이미 있으면 덮어쓰지 않고, 비밀번호는 출력하지 않습니다. 비밀번호는 아래 명령으로 직접 확인하고, 로그인 후 **계정·권한 → 내 비밀번호 변경**으로 변경합니다.
+웹은 `http://127.0.0.1:5175/`입니다(`.env`의 `WC_WEB_PORT`로 변경 가능). 최초 관리자 사용자명은 `bheejun`이며 첫 실행 전에 `.env`의 `WC_BOOTSTRAP_ADMIN_USER`로 변경할 수 있습니다. 일회성 `init` 서비스([`scripts/init-local.sh`](../scripts/init-local.sh))가 **처음 한 번만** `secrets` volume에 `admin-password`와 `service-key`를 생성합니다. 이미 있으면 덮어쓰지 않고, 비밀번호는 출력하지 않습니다. 비밀번호는 아래 명령으로 직접 확인하고, 로그인 후 **계정·권한 → 내 비밀번호 변경**으로 변경합니다.
 
 ```sh
 docker compose --profile apps run --rm --no-deps --entrypoint sh init -c 'cat /secrets/admin-password'
