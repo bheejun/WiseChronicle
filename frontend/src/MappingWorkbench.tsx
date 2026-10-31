@@ -132,7 +132,7 @@ export default function MappingWorkbench({ project, sources, openEntity }: { pro
     </Card>
     {rows.find(r => r.mapping_id === selected)?.status === 'APPROVED' && <Button className="justify-self-start" onClick={() => openEntity(rows.find(r => r.mapping_id === selected)!.entity_id)}>대상 타임라인 · 라벨링 열기 <ArrowRight /></Button>}
     {selected && <Review key={selected} project={project} id={selected} sources={sources} close={() => setSelected('')} changed={changed} />}
-    <p className="mb-5 text-[11px] leading-loose text-muted-foreground">현재 로컬 관리자 환경입니다. 결정자는 공용 API 주체로 기록됩니다. 연결 범위는 원천·이름공간·값이며, 식별자 재사용 기간에 따른 구분은 아직 지원하지 않습니다.</p>
+    <p className="mb-5 text-[11px] leading-loose text-muted-foreground">판단은 로그인한 사용자 이름으로 기록됩니다. 연결 범위는 원천·이름공간·값이며, 식별자 재사용 기간에 따른 구분은 아직 지원하지 않습니다.</p>
   </div>
 }
 
