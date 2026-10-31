@@ -4,7 +4,7 @@ import { Database, FileText, Link2, Plus, RefreshCw, Tags, X } from 'lucide-reac
 import { api, command } from './api'
 import { useAuth, usePermission } from './Auth'
 import { cn } from '@/lib/utils'
-import { Alert } from '@/components/ui/alert'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -44,7 +44,7 @@ function useCommand() {
 }
 
 const ErrorAlert = ({ message }: { message: string }) =>
-  <Alert variant="destructive" className="border-destructive/20 bg-destructive-surface text-xs">{message}</Alert>
+  <Alert variant="destructive" className="border-destructive/20 bg-destructive-surface text-xs"><AlertDescription className="text-xs text-destructive">{message}</AlertDescription></Alert>
 const Caveat = ({ children }: { children: string }) =>
   <p className="my-3 rounded-md bg-warning-surface p-2.5 text-xs leading-relaxed text-warning">{children}</p>
 const Empty = ({ children }: { children: string }) => <p className="p-8 text-center text-xs leading-loose text-muted-foreground">{children}</p>
