@@ -167,8 +167,13 @@ CSS 증가분 가운데 utilities 레이어는 24.1 kB입니다(측정). 나머�
 
 1. 완료(PR #9). EntityWorkbench를 옮기고 `mapping.css`, `entity.css`를 지웠습니다.
 2. 완료(PR #10). 로그인(Auth)과 계정·권한 창(AccessSettings)을 옮겼습니다. `auth.css`에는 App 상단 계정 버튼 규칙만 남겼다가 3단계에서 지웠습니다.
-3. 완료(`feat/shadcn-app-port`). App 공통 레이아웃(사이드바, 상단 바, 통계, 타임라인, 원천, 작업 표, 저널, 모달)을 옮겼습니다. 모달은 shadcn `Dialog`를 씁니다. `ui.css`는 `@import "tailwindcss"` 한 줄로 바뀌어 preflight가 켜지고 `important`가 빠졌습니다. `[data-ui='shadcn']` 초기화와 모든 `data-ui` 속성, `style.css`, `auth.css`를 지웠습니다. 이제 `frontend/src`의 CSS는 `ui.css` 하나이고 `main.tsx`에서 한 번만 가져옵니다.
-4. Docker Compose 전환(PR #6)과 글꼴(PR #8)이 병합되면 `feat/shadcn-ui`를 그 위로 옮기고, CI와 Compose로 띄운 화면을 다시 확인합니다.
+3. 완료(PR #12). App 공통 레이아웃(사이드바, 상단 바, 통계, 타임라인, 원천, 작업 표, 저널, 모달)을 옮겼습니다. 모달은 shadcn `Dialog`를 씁니다. `ui.css`는 `@import "tailwindcss"` 한 줄로 바뀌어 preflight가 켜지고 `important`가 빠졌습니다. `[data-ui='shadcn']` 초기화와 모든 `data-ui` 속성, `style.css`, `auth.css`를 지웠습니다. 이제 `frontend/src`의 CSS는 `ui.css` 하나이고 `main.tsx`에서 한 번만 가져옵니다.
+4. 완료(2026-11-01). `main`(71b3193)을 `docker compose --profile apps up -d --build --wait`로 띄워 확인했습니다. 기존 볼륨의 데이터는 유지되었습니다. Playwright(Edge)로 1440px과 390px에서 다음을 확인했습니다.
+   - 로그인과 오류 알림, 계정·권한 대화상자(`aria-modal`, 포커스 가두기, Esc 닫기).
+   - 사이드바, 모바일 메뉴, 상단 바, 타임라인과 상세, 원천, 저널, 프로젝트·원천 대화상자. 쓰기 요청 0건, 페이지 오류 0건, 가로 넘침 0px.
+   - 매핑 목록, 필터, 검토, 권한별 철회 버튼.
+   - 대상 타임라인·라벨의 대상과 기록 선택.
+   - 글꼴은 Pretendard이고 외부 요청은 0건입니다. CI `compose`, `linux-package`는 PR #12에서 통과했습니다.
 
 공존 설정은 남아 있지 않습니다. 다만 preflight를 켜면서 base 레이어에 다음을 고정했습니다. 모든 화면이 이 값에 맞춰져 있기 때문입니다.
 
