@@ -211,7 +211,7 @@ services:
     restart: unless-stopped
     profiles: [apps]
     build: ./frontend
-    ports: ["127.0.0.1:5174:80"]
+    ports: ["127.0.0.1:${WC_WEB_PORT:-8090}:80"]
     depends_on: [control,ingestion,history,mapping]
 volumes:
   postgres-data:
