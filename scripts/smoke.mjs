@@ -1,4 +1,4 @@
-// Run against the local services after scripts/start-apps.ps1 or the Compose apps profile.
+// Run against the Compose apps profile (see README) or the Linux package.
 // Uses only Node.js built-ins. Keeps its own uniquely named project for inspection.
 import assert from 'node:assert/strict'
 import { readFile, mkdir, writeFile } from 'node:fs/promises'

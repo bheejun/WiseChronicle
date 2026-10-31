@@ -60,17 +60,11 @@ history-service의 내부 POST `/internal/v1/projects/{project}/entity-records/s
 
 ## 마이그레이션과 검증
 
-history V5는 기존 식별자에 정렬 키를 채우고 DB TIME_MARKER 식별자를 추가합니다. 매핑 화면의 식별자 검색은 여전히 상태/로그 원본만 표시합니다. mapping V3는 라벨/판단 테이블과 불변 트리거를 추가합니다. 실행 중인 서비스를 중지하고 빌드·재시작하면 Flyway가 적용합니다. 기존 자료를 삭제하지 않습니다. 대용량 운영 DB에서는 이 인덱스/백필을 점검 창 또는 별도 단계로 나눠야 합니다.
+history V5는 기존 식별자에 정렬 키를 채우고 DB TIME_MARKER 식별자를 추가합니다. 매핑 화면의 식별자 검색은 여전히 상태/로그 원본만 표시합니다. mapping V3는 라벨/판단 테이블과 불변 트리거를 추가합니다. 이미지를 다시 빌드해 컨테이너를 교체하면 Flyway가 적용합니다. 기존 자료를 삭제하지 않습니다. 대용량 운영 DB에서는 이 인덱스/백필을 점검 창 또는 별도 단계로 나눠야 합니다.
 
-```powershell
-.\scripts\stop-local.ps1 -AppsOnly
-cd backend
-.\mvnw.cmd package
-cd ..\frontend
-npm run build
-cd ..
-.\scripts\start-infra.ps1
-.\scripts\start-apps.ps1
+```sh
+docker compose --profile apps up -d --build --wait
+export WC_TEST_PASSWORD="$(docker compose exec -T control sh -c 'cat /run/secrets/admin-password')"
 node scripts/entity-smoke.mjs
 # mapping 검증 프로젝트도 새로 만들고 DB/로그 수집부터 통합 검증합니다.
 ```
