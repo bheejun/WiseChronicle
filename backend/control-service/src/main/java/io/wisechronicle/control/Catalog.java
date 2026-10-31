@@ -13,8 +13,15 @@ public class Catalog {
     @Transactional
     public Map<String,Object> project(String id,String name,String command) {
         ApiException.id(id); ApiException.require(name!=null&&!name.isBlank()&&name.length()<=120,400,"Project name required");
-        db.update("INSERT INTO project(project_id,name) VALUES (?,?) ON CONFLICT DO NOTHING",id,name);
-        return journal.append(id,"Project",id,0,"ProjectCreated",Map.of("name",name),command);
+        var user=CurrentUser.get();
+        int inserted=db.update("INSERT INTO project(project_id,name) VALUES (?,?) ON CONFLICT DO NOTHING",id,name);
+        if(inserted==0) ApiException.require(Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM project_membership WHERE project_id=? AND user_id=? AND role='ADMIN')",Boolean.class,id,user.id())),403,"이미 존재하는 프로젝트입니다.");
+        var event=journal.append(id,"Project",id,0,"ProjectCreated",Map.of("name",name),command);
+        if(inserted==1) {
+            db.update("INSERT INTO project_membership VALUES (?,?,'ADMIN',1)",id,user.id());
+            journal.append(id,"Membership",user.id(),0,"ProjectMembershipChanged",Map.of("user_id",user.id(),"role","ADMIN"),Json.id(command,"owner"));
+        }
+        return event;
     }
     @Transactional
     public Map<String,Object> source(String project,String id,String name,String type,Map<String,Object> config,String command) {

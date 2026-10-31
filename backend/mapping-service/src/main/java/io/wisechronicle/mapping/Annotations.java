@@ -36,7 +36,7 @@ public class Annotations {
     }
     public Map<String,Object> createLabel(String project,LabelRequest q,String command) {
         ApiException.require(q!=null&&q.name!=null&&!q.name.isBlank()&&q.name.strip().length()<=80&&q.description!=null&&q.description.length()<=1000,400,"라벨 이름(1~80자)과 설명(최대 1000자)을 확인하세요.");
-        String hash=Json.sha(Json.write(List.of("CREATE_LABEL",q))); var previous=receipt(project,command,hash); if(previous!=null) return previous;
+        String hash=CurrentUser.commandHash(List.of("CREATE_LABEL",q)); var previous=receipt(project,command,hash); if(previous!=null) return previous;
         return tx.execute(status -> {
             mappings.lock(project); var duplicate=receipt(project,command,hash); if(duplicate!=null) return duplicate;
             ApiException.require(!Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM label_definition WHERE project_id=? AND lower(name)=lower(?))",Boolean.class,project,q.name.strip())),409,"같은 이름의 라벨이 있습니다.");
@@ -48,7 +48,7 @@ public class Annotations {
     }
     public Map<String,Object> apply(String project,String entity,ApplyRequest q,String command) {
         ApiException.id(entity); ApiException.require(q!=null,400,"라벨 요청이 필요합니다."); ApiException.id(q.labelId);
-        String reason=reason(q.reason); String hash=Json.sha(Json.write(List.of("APPLY",entity,q)));
+        String reason=reason(q.reason); String hash=CurrentUser.commandHash(List.of("APPLY",entity,q));
         var previous=receipt(project,command,hash); if(previous!=null) return previous;
         ApiException.require(q.revisionIds!=null&&!q.revisionIds.isEmpty()&&q.revisionIds.size()<=100&&new HashSet<>(q.revisionIds).size()==q.revisionIds.size(),400,"중복 없이 1~100개 기록을 선택하세요.");
         q.revisionIds.forEach(ApiException::id); ApiException.id(q.snapshotId);
@@ -65,18 +65,19 @@ public class Annotations {
             var args=new ArrayList<Object>(List.of(project,entity,q.labelId)); args.addAll(q.revisionIds);
             ApiException.require(db.queryForObject("SELECT count(*) FROM annotation_record WHERE project_id=? AND entity_id=? AND label_id=? AND active AND revision_id IN ("+placeholders+")",Long.class,args.toArray())==0,409,"선택한 기록에 같은 라벨이 이미 적용되어 있습니다. 기존 라벨을 철회하거나 선택을 바꾸세요.");
             String id=UUID.randomUUID().toString();
-            db.update("INSERT INTO annotation(annotation_id,project_id,entity_id,label_id,label_name,status,version,reason,basis,records) VALUES (?,?,?,?,?,'ACTIVE',1,?,?::jsonb,?::jsonb)",
-                id,project,entity,q.labelId,labels.getFirst().get("name"),reason,Json.write(context.basis(q.snapshotId)),Json.write(verified.get("records")));
+            db.update("INSERT INTO annotation(annotation_id,project_id,entity_id,label_id,label_name,status,version,reason,basis,records,created_by) VALUES (?,?,?,?,?,'ACTIVE',1,?,?::jsonb,?::jsonb,?)",
+                id,project,entity,q.labelId,labels.getFirst().get("name"),reason,Json.write(context.basis(q.snapshotId)),Json.write(verified.get("records")),CurrentUser.get().id());
             for(var revision:q.revisionIds) db.update("INSERT INTO annotation_record VALUES (?,?,?,?,?,true)",id,project,entity,q.labelId,revision);
             return finish(project,id,1,"AnnotationApplied","Annotation",get(project,id),q.revisionIds,command,hash);
         });
     }
     public Map<String,Object> withdraw(String project,String id,WithdrawRequest q,long expected,String command) {
         ApiException.id(id); ApiException.require(q!=null&&expected>=1,400,"철회 이유와 현재 버전이 필요합니다."); String reason=reason(q.reason);
-        String hash=Json.sha(Json.write(List.of("WITHDRAW",id,expected,q))); var previous=receipt(project,command,hash); if(previous!=null) return previous;
+        String hash=CurrentUser.commandHash(List.of("WITHDRAW",id,expected,q)); var previous=receipt(project,command,hash); if(previous!=null) return previous;
         return tx.execute(status -> {
             mappings.lock(project); var duplicate=receipt(project,command,hash); if(duplicate!=null) return duplicate;
             var current=get(project,id);
+            ApiException.require(!CurrentUser.get().role(project).equals("ANNOTATOR") || CurrentUser.get().id().equals(current.get("created_by")),403,"작업자는 자신이 적용한 라벨만 철회할 수 있습니다.");
             ApiException.require(((Number)current.get("version")).longValue()==expected,412,"라벨 상태가 변경되었습니다. 다시 확인하세요.");
             ApiException.require(current.get("status").equals("ACTIVE"),409,"이미 철회한 라벨입니다.");
             db.update("UPDATE annotation SET status='WITHDRAWN',version=version+1,reason=?,updated_at=now() WHERE project_id=? AND annotation_id=?",reason,project,id);
@@ -87,7 +88,7 @@ public class Annotations {
     }
     private Map<String,Object> view(Map<String,Object> row) {
         var result=new LinkedHashMap<String,Object>();
-        for(var key:List.of("sequence","annotation_id","project_id","entity_id","label_id","label_name","status","version","reason")) result.put(key,row.get(key));
+        for(var key:List.of("sequence","annotation_id","project_id","entity_id","label_id","label_name","status","version","reason","created_by")) result.put(key,row.get(key));
         result.put("basis",Json.object(row.get("basis").toString())); result.put("records",Json.MAPPER.readValue(row.get("records").toString(),List.class));
         for(var key:List.of("created_at","updated_at")) result.put(key,((java.sql.Timestamp)row.get(key)).toInstant().toString());
         return result;
@@ -121,7 +122,7 @@ public class Annotations {
         event.put("observed_at",now); event.put("recorded_at",now); event.put("identifiers",List.of()); event.put("payload",result);
         event.put("evidence",revisions.stream().map(r->Map.of("parent_revision_id",r,"role","SUPPORTING")).toList());
         event.put("provenance",Map.of("method","SYSTEM","parser_version","annotation-1","pipeline_version","annotation-1","extraction_slot",eventId,"quality_flags",List.of()));
-        event.put("actor",Map.of("id","local-api-principal","type","SERVICE")); event.put("aggregate",Map.of("type",aggregate,"id",id,"version",version));
+        event.put("actor",CurrentUser.actor()); event.put("aggregate",Map.of("type",aggregate,"id",id,"version",version));
         event.put("project_revision",revision); event.put("command_id",command);
         db.update("INSERT INTO annotation_event VALUES (?,?,?,?,?,?::jsonb)",eventId,project,id,revision,version,Json.write(event));
         db.update("INSERT INTO annotation_receipt VALUES (?,?,?,?::jsonb)",project,command,hash,Json.write(result));

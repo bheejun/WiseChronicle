@@ -13,19 +13,19 @@ import org.springframework.web.client.RestClient;
 public class Jobs {
     private final JdbcTemplate db;
     private final RestClient control;
-    public Jobs(JdbcTemplate db,@Value("${wc.control-url}") String url,@Value("${wc.api-key}") String key) {
-        this.db=db;control=RestClient.builder().baseUrl(url).defaultHeader("X-Api-Key",key).build();
+    public Jobs(JdbcTemplate db,@Value("${wc.control-url}") String url,ServiceCredential credential) {
+        this.db=db;control=RestClient.builder().baseUrl(url).defaultHeader("X-Service-Key",credential.value()).build();
     }
     @SuppressWarnings("unchecked")
     public Map<String,Object> source(String project,String source) {
         ApiException.id(project);ApiException.id(source);
-        try { return control.get().uri("/api/v1/projects/"+project+"/sources/"+source).retrieve().body(Map.class); }
+        try { return control.get().uri("/internal/v1/projects/"+project+"/sources/"+source).retrieve().body(Map.class); }
         catch(org.springframework.web.client.HttpClientErrorException.NotFound e) { throw new ApiException(404,"Source not found"); }
     }
     @Transactional
     public Map<String,Object> create(String project,String source,Map<String,Object> definition,String input,String generation,String command,String mode) {
         ApiException.id(command);
-        String hash=Json.sha(Json.write(Map.of("source",source,"definition",definition,"generation",generation,"mode",mode)));
+        String hash=CurrentUser.commandHash(Map.of("source",source,"definition",definition,"generation",generation,"mode",mode));
         String job=Json.id(project,command);
         int inserted=db.update("""
             INSERT INTO collection_job(job_id,project_id,source_id,source_type,command_id,request_hash,source_config,input_key,generation,mode)
@@ -56,7 +56,7 @@ public class Jobs {
         event.put("time",Map.of("shape","INSTANT","basis","PLATFORM_ACTION","precision","MICROSECOND","at",now));
         event.put("observed_at",now);event.put("recorded_at",now);event.put("identifiers",List.of());event.put("payload",payload);event.put("evidence",List.of());
         event.put("provenance",Map.of("method","SYSTEM","parser_version","ingestion-1","pipeline_version","ingestion-1","extraction_slot",id,"quality_flags",List.of()));
-        event.put("actor",Map.of("id","ingestion-service","type","SERVICE"));event.put("aggregate",Map.of("type","Collection","id",job,"version",row.get("event_version")));
+        event.put("actor",CurrentUser.actor());event.put("aggregate",Map.of("type","Collection","id",job,"version",row.get("event_version")));
         event.put("project_revision",sequence);event.put("command_id",id);
         db.update("INSERT INTO collection_event VALUES (?,?,?,?,?,?::jsonb)",sequence,id,project,job,row.get("event_version"),Json.write(event));
         Messaging.enqueue(db,id,Messaging.PLATFORM,project+"|ingestion",event);

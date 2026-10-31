@@ -6,7 +6,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/api/v1")
+@RequestMapping({"/api/v1","/internal/v1"})
 public class ControlController {
     private final JdbcTemplate db; private final Catalog catalog; private final Journal journal;
     public ControlController(JdbcTemplate db,Catalog catalog,Journal journal) { this.db=db;this.catalog=catalog;this.journal=journal; }
@@ -14,7 +14,7 @@ public class ControlController {
     public record SourceRequest(String sourceId,String name,String type,Map<String,Object> config) {}
     public record EventRequest(String aggregateType,String aggregateId,String eventType,Map<String,Object> payload) {}
     @GetMapping("/projects")
-    public Object projects() { return db.queryForList("SELECT p.*,coalesce(h.revision,0) AS revision FROM project p LEFT JOIN journal_head h USING(project_id) ORDER BY p.created_at"); }
+    public Object projects() { return db.queryForList("SELECT p.*,m.role,coalesce(h.revision,0) AS revision FROM project p JOIN project_membership m USING(project_id) LEFT JOIN journal_head h USING(project_id) WHERE m.user_id=? AND m.role<>'REMOVED' ORDER BY p.created_at",CurrentUser.get().id()); }
     @PostMapping("/projects")
     public Object createProject(@RequestBody ProjectRequest r,@RequestHeader("Idempotency-Key") String key) { return catalog.project(r.projectId,r.name,key); }
     @GetMapping("/projects/{project}/sources")

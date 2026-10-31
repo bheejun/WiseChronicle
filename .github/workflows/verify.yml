@@ -1,0 +1,144 @@
+name: Build and integration
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build and unit tests
+        run: |
+          ./backend/mvnw -B -f backend/pom.xml package
+          npm ci --prefix frontend
+          npm run build --prefix frontend
+      - name: Fixtures and secrets
+        shell: pwsh
+        run: |
+          ./scripts/init-fixtures.ps1
+          ./scripts/init-security.ps1
+      - name: Start Compose
+        run: docker compose --profile apps up -d --build --wait --wait-timeout 180
+      - name: Wait for APIs
+        run: |
+          for port in 8081 8082 8083 8084; do
+            for attempt in $(seq 1 90); do
+              if curl --fail --silent "http://127.0.0.1:$port/actuator/health/readiness" | grep -q 'UP'; then break; fi
+              if [ "$attempt" = 90 ]; then exit 1; fi
+              sleep 2
+            done
+          done
+      - name: Ingestion, mapping, annotation and authorization
+        run: |
+          node scripts/smoke.mjs
+          node scripts/entity-smoke.mjs
+          node scripts/auth-smoke.mjs
+          python -m pip install -r scripts/requirements-dev.txt
+          python scripts/validate-contracts.py
+      - name: Capture persistence proof
+        run: |
+          node scripts/persistence-check.mjs seed
+          java -cp 'backend/local-kafka/target/classes:backend/local-kafka/target/dependency/*' io.wisechronicle.dev.KafkaState seed 127.0.0.1:9092 .local/kafka-persistence.properties
+      - name: Recreate all containers without removing volumes
+        run: |
+          docker compose --profile apps down
+          docker compose --profile apps up -d --wait --wait-timeout 180
+          for port in 8081 8082 8083 8084; do
+            for attempt in $(seq 1 90); do
+              if curl --fail --silent "http://127.0.0.1:$port/actuator/health/readiness" | grep -q 'UP'; then break; fi
+              if [ "$attempt" = 90 ]; then exit 1; fi
+              sleep 2
+            done
+          done
+          java -cp 'backend/local-kafka/target/classes:backend/local-kafka/target/dependency/*' io.wisechronicle.dev.KafkaState verify 127.0.0.1:9092 .local/kafka-persistence.properties
+          node scripts/persistence-check.mjs verify
+      - name: Diagnostics
+        if: failure()
+        run: docker compose --profile apps logs --tail 150
+      - name: Stop test containers
+        if: always()
+        run: docker compose --profile apps down
+  linux-package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CONTROL_URL: https://localhost:8443
+      INGESTION_URL: https://localhost:8443
+      HISTORY_URL: https://localhost:8443
+      MAPPING_URL: https://localhost:8443
+      WC_TEST_USER: admin
+      WC_BOOTSTRAP_ADMIN_PASSWORD_FILE: .local/linux-state/secrets/admin-password
+      WC_PERSISTENCE_FIXTURE: .local/entity-result.json
+      WC_PERSISTENCE_PROOF: .local/linux-state/secrets/persistence-proof.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Installer tests and source release
+        run: |
+          python3 scripts/test-linux-package.py
+          python3 scripts/test-linux-compose.py
+          python3 scripts/package-linux.py
+          python3 scripts/verify-linux-release.py .local/releases/wisechronicle-*-linux-amd64-source.tar.gz
+          version=$(cat deploy/linux/VERSION)
+          cd .local/releases
+          sha256sum -c *.sha256
+          tar -xzf wisechronicle-*-linux-amd64-source.tar.gz
+          cd "wisechronicle-$version"
+          sha256sum -c SHA256SUMS
+          echo "WC_RELEASE=$PWD" >> "$GITHUB_ENV"
+      - name: Prepare test Git source
+        shell: pwsh
+        run: ./scripts/init-fixtures.ps1
+      - name: Initialize and build package
+        run: |
+          "$WC_RELEASE/wcctl" --state-dir "$PWD/.local/linux-state" init --project wc-ci-original --host localhost --dev-cert
+          "$WC_RELEASE/wcctl" --state-dir "$PWD/.local/linux-state" check --allow-small-host
+          "$WC_RELEASE/wcctl" --state-dir "$PWD/.local/linux-state" build
+          "$WC_RELEASE/wcctl" --state-dir "$PWD/.local/linux-state" up --allow-small-host
+          echo "NODE_EXTRA_CA_CERTS=$PWD/.local/linux-state/tls/server.crt" >> "$GITHUB_ENV"
+      - name: Add isolated source fixture and exercise HTTPS APIs
+        run: |
+          python3 scripts/linux-package-ci.py fixture --state-dir .local/linux-state
+          "$WC_RELEASE/wcctl" --state-dir "$PWD/.local/linux-state" up --allow-small-host
+          node scripts/smoke.mjs
+          node scripts/entity-smoke.mjs
+          node scripts/persistence-check.mjs seed
+          python3 scripts/linux-package-ci.py kafka-seed --state-dir .local/linux-state
+          test "$(curl -s --cacert .local/linux-state/tls/server.crt -o /dev/null -w '%{http_code}' https://localhost:8443/internal/v1/projects/test/records/test)" = 404
+      - name: Recreate containers and verify persistence
+        run: |
+          "$WC_RELEASE/wcctl" --state-dir "$PWD/.local/linux-state" down
+          "$WC_RELEASE/wcctl" --state-dir "$PWD/.local/linux-state" up --allow-small-host
+          node scripts/persistence-check.mjs verify
+          python3 scripts/linux-package-ci.py kafka-verify --state-dir .local/linux-state
+      - name: Cold backup and restore into a new installation
+        run: |
+          "$WC_RELEASE/wcctl" --state-dir "$PWD/.local/linux-state" backup "$PWD/.local/linux-backup"
+          "$WC_RELEASE/wcctl" --state-dir "$PWD/.local/linux-state" down
+          "$WC_RELEASE/wcctl" --state-dir "$PWD/.local/linux-restored" restore "$PWD/.local/linux-backup" --project wc-ci-restored
+          "$WC_RELEASE/wcctl" --state-dir "$PWD/.local/linux-restored" up --allow-small-host
+          node scripts/persistence-check.mjs verify
+          python3 scripts/linux-package-ci.py kafka-verify --state-dir .local/linux-restored
+      - name: Status diagnostics
+        if: failure()
+        run: |
+          docker ps -a --format '{{.Names}} {{.Status}}'
+          docker stats --no-stream --format '{{.Name}} {{.MemUsage}}'
+      - name: Stop package installations
+        if: always()
+        run: |
+          if [ -f .local/linux-state/settings.json ]; then python3 deploy/linux/manage.py --state-dir .local/linux-state down; fi
+          if [ -f .local/linux-restored/settings.json ]; then python3 deploy/linux/manage.py --state-dir .local/linux-restored down; fi

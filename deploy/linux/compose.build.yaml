@@ -1,0 +1,11 @@
+services:
+  control:
+    build: {context: "${WC_SOURCE_ROOT}/backend", args: {SERVICE: control-service}}
+  ingestion:
+    build: {context: "${WC_SOURCE_ROOT}/backend", args: {SERVICE: ingestion-service}}
+  history:
+    build: {context: "${WC_SOURCE_ROOT}/backend", args: {SERVICE: history-service}}
+  mapping:
+    build: {context: "${WC_SOURCE_ROOT}/backend", args: {SERVICE: mapping-service}}
+  web:
+    build: {context: "${WC_SOURCE_ROOT}/frontend"}

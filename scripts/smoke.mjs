@@ -5,7 +5,9 @@ import { readFile, mkdir, writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 
-const key = process.env.WC_API_KEY || 'local-development-key'
+import { adminSession } from './test-session.mjs'
+const session = await adminSession()
+const key = 'authenticated-session'
 const control = process.env.CONTROL_URL || 'http://127.0.0.1:8081'
 const ingestion = process.env.INGESTION_URL || 'http://127.0.0.1:8082'
 const history = process.env.HISTORY_URL || 'http://127.0.0.1:8083'
@@ -16,7 +18,7 @@ function check(name, fn) { fn(); checks++; console.log(`PASS ${name}`) }
 async function request(server, path, { method = 'GET', body, command, headers = {}, status = 200 } = {}) {
   const multipart = body instanceof FormData
   const response = await fetch(server + path, {
-    method, headers: { 'X-Api-Key': key, ...(body && !multipart ? { 'Content-Type': 'application/json' } : {}),
+    method, headers: { ...session.headers(), ...(body && !multipart ? { 'Content-Type': 'application/json' } : {}),
       ...(command ? { 'Idempotency-Key': command } : {}), ...headers },
     body: body ? multipart ? body : JSON.stringify(body) : undefined, signal: AbortSignal.timeout(10000),
   })
@@ -52,7 +54,7 @@ const created = await post(control, '/api/v1/projects', projectBody, projectComm
 const repeated = await post(control, '/api/v1/projects', projectBody, projectCommand)
 check('project command is idempotent', () => assert.equal(repeated.record_id, created.record_id))
 await post(control, '/api/v1/projects', { ...projectBody, name: 'Changed' }, projectCommand, { status: 409 })
-await request(control, '/api/v1/projects', { headers: { 'X-Api-Key': 'incorrect' }, status: 401 })
+await request(control, '/api/v1/projects', { headers: { Cookie: 'WCSESSION=invalid', 'X-Api-Key': 'incorrect' }, status: 401 })
 checks += 2
 
 for (const [sourceId, type, config] of [
@@ -72,7 +74,7 @@ await post(control, base + '/events', eventBody, randomUUID(), { headers: { 'If-
 checks++
 const concurrent = await Promise.all(Array.from({ length: 4 }, async () => {
   const response = await fetch(control + base + '/events', { method: 'POST', headers: {
-    'X-Api-Key': key, 'Idempotency-Key': randomUUID(), 'If-Match': '1', 'Content-Type': 'application/json',
+    ...session.headers(), 'Idempotency-Key': randomUUID(), 'If-Match': '1', 'Content-Type': 'application/json',
   }, body: JSON.stringify(eventBody) })
   return response.status
 }))
@@ -103,7 +105,7 @@ check('current DB state is separate from timestamp markers', () => {
 })
 const evidence = await request(history, base + `/records/${records[0].revision_id}/evidence`)
 check('raw evidence is retrievable', () => assert.ok(evidence.raw.original))
-await request(history, `/api/v1/projects/another-project/records/${records[0].revision_id}/evidence`, { status: 404 })
+await request(history, `/api/v1/projects/another-project/records/${records[0].revision_id}/evidence`, { status: 403 })
 checks++
 const dupe = await upload('logs', logFile)
 await complete(dupe)

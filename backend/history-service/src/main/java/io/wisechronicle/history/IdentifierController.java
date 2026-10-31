@@ -6,7 +6,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/api/v1/projects/{project}")
+@RequestMapping({"/api/v1/projects/{project}","/internal/v1/projects/{project}"})
 public class IdentifierController {
     private final JdbcTemplate db;
     public IdentifierController(JdbcTemplate db) { this.db = db; }

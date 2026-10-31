@@ -1,4 +1,7 @@
 * text=auto
 *.sh text eol=lf
 *.cmd text eol=crlf
+*.py text eol=lf
+*.yaml text eol=lf
+deploy/linux/wcctl text eol=lf
 mvnw text eol=lf

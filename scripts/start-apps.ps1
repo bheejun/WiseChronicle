@@ -1,4 +1,7 @@
 . "$PSScriptRoot/local-functions.ps1"
+& "$PSScriptRoot/init-security.ps1"
+if (!$env:WC_SERVICE_KEY_FILE -and !$env:WC_SERVICE_KEY) { $env:WC_SERVICE_KEY_FILE = Join-Path $localDir 'secrets/service-key' }
+if (!$env:WC_BOOTSTRAP_ADMIN_PASSWORD_FILE) { $env:WC_BOOTSTRAP_ADMIN_PASSWORD_FILE = Join-Path $localDir 'secrets/admin-password' }
 & "$PSScriptRoot/init-fixtures.ps1"
 $java = (Get-Command java -ErrorAction Stop).Source
 $backend = Join-Path $taskRoot 'backend'

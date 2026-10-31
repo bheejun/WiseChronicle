@@ -3,6 +3,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { Database, FileText, Link2, Plus, RefreshCw, Tags, X } from 'lucide-react'
 import { api, command } from './api'
 import './entity.css'
+import { useAuth, usePermission } from './Auth'
 
 type Source = { source_id: string; name: string; type: string }
 type Entity = { entity_id: string; approved_links: number; identifier: { sourceId: string; namespace: string; value: string } }
@@ -16,12 +17,12 @@ type RecordData = {
 type Scope = { sourceId: string; namespace: string; value: string; role: string }
 type Timeline = { items: RecordData[]; snapshot_id: string; next_cursor: string; mapping_version: string; active: boolean
   mappings: { mapping_id: string; version: number }[]; scopes: Scope[] }
-type Annotation = { annotation_id: string; entity_id: string; label_id: string; label_name: string; status: string; version: number; reason: string
+type Annotation = { created_by: string; annotation_id: string; entity_id: string; label_id: string; label_name: string; status: string; version: number; reason: string
   basis_current: boolean; basis: { mapping_version: string; mappings: { mapping_id: string; version: number }[]; scopes: Scope[]; snapshot_id: string }
   records: { revision_id: string; record_id: string; checksum: string; source_id: string }[]; created_at: string }
 type Page<T> = { items: T[]; next_after: number }
 type AnnotationPage = Page<Annotation> & { mapping_version: string }
-type Audit = { record_id: string; recorded_at: string; event_type: string; actor: { id: string }; aggregate: { version: number }; payload: Annotation }
+type Audit = { record_id: string; recorded_at: string; event_type: string; actor: { id: string; display_name?: string }; aggregate: { version: number }; payload: Annotation }
 const stamp = (v?: string) => v ? new Date(v).toLocaleString('ko-KR', { hour12: false }) : '시각 미상'
 const kinds: Record<string,string> = { STATE_SNAPSHOT: 'DB 관측 상태', TIME_MARKER: 'DB 시각 주장', LOG_ENTRY: '로그' }
 const timeBasis: Record<string,string> = { OBSERVATION: '수집 당시 관측', SOURCE_CREATED: '원천 생성 시각', SOURCE_UPDATED: '원천 수정 시각', OCCURRED: '원천 발생 시각' }
@@ -60,6 +61,8 @@ export default function EntityWorkbench({ project, sources, initialEntity = '' }
 
 function EntityTimeline({ project, entity, sources, title }: { project: string; entity: string; sources: Source[]; title: string }) {
   const base = `/projects/${encodeURIComponent(project)}`, endpoint = base + `/entities/${entity}`
+  const { user } = useAuth()
+  const { write, review } = usePermission(project)
   const client = useQueryClient(), send = useCommand()
   const [generation, setGeneration] = useState(0)
   const [chosen, setChosen] = useState<string[]>([])
@@ -115,13 +118,13 @@ function EntityTimeline({ project, entity, sources, title }: { project: string; 
       {timeline.error && <div className="error" role="alert">{timeline.error.message} ‘최신 타임라인’으로 다시 조회하세요.</div>}
       {page && !page.active && <div className="empty compact">현재 승인된 연결이 없습니다. 기존 라벨 판단 이력은 아래에 보존되어 있습니다.</div>}
       <div className="entity-tools"><label>표시할 원천<select value={sourceFilter} onChange={e => setSourceFilter(e.target.value)}><option value="">모든 연결 원천</option>{Array.from(new Set(page?.scopes.map(s => s.sourceId))).map(id => <option key={id} value={id}>{sources.find(s => s.source_id === id)?.name || id}</option>)}</select></label>
-        <button className="secondary" disabled={!ready || busy || !visible.length} onClick={() => { captureBasis(); setChosen(Array.from(new Set([...chosen, ...visible.map(r => r.revision_id)])).slice(0, 100)) }}>표시된 기록 선택 (최대 100)</button>
+        <button className="secondary" disabled={!write || !ready || busy || !visible.length} onClick={() => { captureBasis(); setChosen(Array.from(new Set([...chosen, ...visible.map(r => r.revision_id)])).slice(0, 100)) }}>표시된 기록 선택 (최대 100)</button>
         <button className="text-button" disabled={busy || !chosen.length} onClick={() => setChosen([])}>선택 해제 ({chosen.length})</button></div>
       <div className={'entity-layout ' + (detail ? 'has-detail' : '')}><div>
         {timeline.isLoading && <div className="empty compact">대상 이력을 모으고 있습니다…</div>}
         {ready && !records.length && <div className="empty compact">승인된 식별자에 해당하는 수집 이력이 없습니다.</div>}
         {visible.map(r => <article key={r.revision_id} className={'entity-row ' + (detail?.revision_id === r.revision_id ? 'selected' : '')}>
-          <input type="checkbox" aria-label={`${r.event_type} 기록 선택 ${r.revision_id}`} checked={chosen.includes(r.revision_id)} disabled={!ready || busy || (chosen.length >= 100 && !chosen.includes(r.revision_id))} onChange={() => toggle(r.revision_id)} />
+          <input type="checkbox" aria-label={`${r.event_type} 기록 선택 ${r.revision_id}`} checked={chosen.includes(r.revision_id)} disabled={!write || !ready || busy || (chosen.length >= 100 && !chosen.includes(r.revision_id))} onChange={() => toggle(r.revision_id)} />
           <button className="entity-record-button" onClick={() => setDetail(r)}><span className="entity-time">{stamp(r.time.at || r.time.from || r.observed_at)}<small>{r.time.shape === 'UNKNOWN' ? '시각 미상 · 관측 시각에 배치' : timeBasis[r.time.basis] || r.time.basis}{r.time.shape === 'INTERVAL' && ' · 날짜 구간'}</small></span>
             <span className="entity-record-copy"><strong>{r.event_type}<span className="badge">{kinds[r.kind] || r.kind}</span></strong><span>{String(r.payload.message || r.payload.reported_value || (r.payload.state as Record<string, unknown> | undefined)?.id || r.source.id)}</span><small>{sources.find(s => s.source_id === r.source.id)?.name || r.source.id}</small>
               <span className="entity-tags">{applied.filter(a => a.status === 'ACTIVE' && a.records.some(x => x.revision_id === r.revision_id)).map(a => <span key={a.annotation_id} className={'label-chip ' + (!a.basis_current ? 'needs-review' : '')}><Tags size={11} />{a.label_name}{!a.basis_current && ' · 근거 재검토'}</span>)}</span></span></button>
@@ -134,11 +137,11 @@ function EntityTimeline({ project, entity, sources, title }: { project: string; 
         {evidence.error ? <div className="error" role="alert">{evidence.error.message}</div> : <pre>{evidence.data ? JSON.stringify(evidence.data.raw, null, 2) : '원본을 확인하고 있습니다…'}</pre>}
         <code className="checksum">{evidence.data?.checksum}</code><code className="checksum">기록 버전: {detail.revision_id}</code>
       </aside>}</div>
-      <div className="entity-label-form"><div className="entity-label-title"><h3><Tags size={17} /> 선택한 {chosen.length}개 기록 라벨링</h3><button className="text-button" onClick={() => setCreatingLabel(!creatingLabel)}><Plus size={13} />라벨 만들기</button></div>
+      <div className="entity-label-form"><div className="entity-label-title"><h3><Tags size={17} /> 선택한 {chosen.length}개 기록 라벨링</h3><button className="text-button" disabled={!write} onClick={() => setCreatingLabel(!creatingLabel)}><Plus size={13} />라벨 만들기</button></div>
         {creatingLabel && <LabelForm project={project} done={label => { setLabelId(label.label_id); setCreatedLabel(label); setCreatingLabel(false); void client.invalidateQueries({ queryKey: ['labels', project] }); void client.invalidateQueries({ queryKey: ['journal', project] }) }} />}
         <form onSubmit={e => { e.preventDefault(); apply.mutate() }}><label>적용할 라벨<select required value={labelId} disabled={busy} onChange={e => { setLabelId(e.target.value); apply.reset() }}><option value="">라벨 선택</option>{catalog.map(l => <option key={l.label_id} value={l.label_id}>{l.name}</option>)}</select></label>
           <label>판단 이유<textarea required maxLength={2000} disabled={busy} value={reason} onChange={e => { setReason(e.target.value); apply.reset() }} placeholder="어떤 근거로 이 기록에 라벨을 적용하나요?" /></label>
-          <button className="primary" disabled={!ready || busy || !chosen.length || !labelId || !reason.trim()}>{apply.isPending ? '적용 중…' : `${chosen.length}개 기록에 적용`}</button></form>
+          <button className="primary" disabled={!write || !ready || busy || !chosen.length || !labelId || !reason.trim()}>{apply.isPending ? '적용 중…' : `${chosen.length}개 기록에 적용`}</button></form>
         {labels.error && <div className="error" role="alert">{labels.error.message}</div>}{apply.error && <div className="error" role="alert">{apply.error.message}</div>}
         {labels.hasNextPage && <button className="text-button" onClick={() => void labels.fetchNextPage()}>라벨 목록 더 불러오기</button>}
         <p className="caption">선택한 기록 버전과 승인 연결 버전을 함께 보존합니다. 조회는 15분 후 만료되며, 라벨 변경은 기존 적용을 철회하고 다시 적용합니다.</p>
@@ -150,12 +153,12 @@ function EntityTimeline({ project, entity, sources, title }: { project: string; 
       <div className="annotation-list">{applied.map(a => <article key={a.annotation_id}>
         <div className="annotation-title"><strong><Tags size={14} />{a.label_name}</strong><span className={'mapping-status ' + (a.status === 'ACTIVE' ? 'approved' : 'withdrawn')}>{a.status === 'ACTIVE' ? '적용 중' : '철회'}</span>{a.status === 'ACTIVE' && !a.basis_current && <span className="label-chip needs-review">연결 변경 · 근거 재검토</span>}</div>
         <p>{a.reason}</p><small>{a.records.length}개 기록 · v{a.version} · {stamp(a.created_at)}</small>
-        <div className="annotation-actions"><button className="text-button" onClick={() => setAuditId(a.annotation_id)}>변경 이력 확인</button>{a.status === 'ACTIVE' && <button className="secondary" disabled={busy} onClick={() => { setWithdraw(a); setWithdrawReason(''); remove.reset() }}>라벨 철회</button>}</div>
+        <div className="annotation-actions"><button className="text-button" onClick={() => setAuditId(a.annotation_id)}>변경 이력 확인</button>{write && (review || a.created_by === user.id) && a.status === 'ACTIVE' && <button className="secondary" disabled={busy} onClick={() => { setWithdraw(a); setWithdrawReason(''); remove.reset() }}>라벨 철회</button>}</div>
         <details><summary>적용 당시 연결 및 기록 근거</summary><pre>{JSON.stringify({ basis: a.basis, records: a.records }, null, 2)}</pre></details>
       </article>)}</div>
       {annotations.hasNextPage && <button className="load-more" disabled={annotations.isFetchingNextPage} onClick={() => void annotations.fetchNextPage()}>라벨 이력 더 보기 · 미조회 라벨은 기록 배지에 아직 표시되지 않습니다</button>}
       {withdraw && <form className="annotation-withdraw" onSubmit={e => { e.preventDefault(); remove.mutate() }}><h3>‘{withdraw.label_name}’ 라벨 철회 · v{withdraw.version}</h3><label>철회 이유<textarea required maxLength={2000} disabled={remove.isPending} value={withdrawReason} onChange={e => setWithdrawReason(e.target.value)} /></label>{remove.error && <div className="error" role="alert">{remove.error.message}</div>}<div className="review-buttons"><button className="secondary" type="button" disabled={remove.isPending} onClick={() => setWithdraw(undefined)}>취소</button><button className="primary" disabled={remove.isPending || !withdrawReason.trim()}>철회 확정</button></div></form>}
-      {auditId && <div className="annotation-audit"><div className="detail-heading"><h3>라벨 변경 저널</h3><button className="icon-button" aria-label="라벨 저널 닫기" onClick={() => setAuditId('')}><X size={16} /></button></div>{audit.error && <div className="error" role="alert">{audit.error.message}</div>}{audit.isLoading && <p>저널을 불러오고 있습니다…</p>}{audit.data?.map(e => <div key={e.record_id}><strong>{e.event_type === 'AnnotationApplied' ? '라벨 적용' : '라벨 철회'} · v{e.aggregate.version}</strong><p>{e.payload.reason}</p><small>{stamp(e.recorded_at)} · {e.actor.id}</small></div>)}</div>}
+      {auditId && <div className="annotation-audit"><div className="detail-heading"><h3>라벨 변경 저널</h3><button className="icon-button" aria-label="라벨 저널 닫기" onClick={() => setAuditId('')}><X size={16} /></button></div>{audit.error && <div className="error" role="alert">{audit.error.message}</div>}{audit.isLoading && <p>저널을 불러오고 있습니다…</p>}{audit.data?.map(e => <div key={e.record_id}><strong>{e.event_type === 'AnnotationApplied' ? '라벨 적용' : '라벨 철회'} · v{e.aggregate.version}</strong><p>{e.payload.reason}</p><small>{stamp(e.recorded_at)} · {e.actor.display_name || e.actor.id}</small></div>)}</div>}
     </section>
     <p className="mapping-footnote">수집된 이력의 일부를 보여줍니다. 시각 미상 기록은 관측 시각에 배치합니다. 현재는 로컬 관리자에 의한 기록 단위 라벨링이며 라벨 검수·기간 라벨·데이터셋 발행은 후속 범위입니다.</p>
   </>

@@ -30,7 +30,6 @@ management:
       exposure:
         include: health,info
 wc:
-  api-key: ${WC_API_KEY:local-development-key}
   history-url: ${HISTORY_URL:http://127.0.0.1:8083}
   outbox:
     enabled: ${OUTBOX_ENABLED:true}

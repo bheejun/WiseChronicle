@@ -9,7 +9,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/api/v1/projects/{project}")
+@RequestMapping({"/api/v1/projects/{project}","/internal/v1/projects/{project}"})
 public class HistoryController {
     private final JdbcTemplate db;private final TransactionTemplate tx;private final BlobStore blobs;
     public HistoryController(JdbcTemplate db,TransactionTemplate tx,BlobStore blobs) { this.db=db;this.tx=tx;this.blobs=blobs; }

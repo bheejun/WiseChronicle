@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.*;
 
 /** Internal, authenticated query API. Mapping owns approvals; history owns record access. */
 @RestController
-@RequestMapping("/api/v1/projects/{project}/entity-records")
+@RequestMapping("/internal/v1/projects/{project}/entity-records")
 public class EntityRecordsController {
     public record Scope(String sourceId,String namespace,String value,String role) {}
     public record Query(String entityId,String mappingVersion,List<Scope> scopes,String snapshot,String cursor,Integer limit,List<String> revisions) {}

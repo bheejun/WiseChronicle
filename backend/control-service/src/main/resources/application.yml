@@ -2,6 +2,10 @@ server:
   port: ${PORT:8081}
   address: ${BIND_ADDRESS:127.0.0.1}
 spring:
+  session:
+    timeout: 8h
+    jdbc:
+      initialize-schema: never
   task:
     scheduling:
       pool:
@@ -52,7 +56,6 @@ management:
       probes:
         enabled: true
 wc:
-  api-key: ${WC_API_KEY:local-development-key}
   outbox:
     enabled: ${OUTBOX_ENABLED:true}
   storage:

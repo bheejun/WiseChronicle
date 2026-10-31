@@ -1,5 +1,7 @@
 # WiseChronicle
 
+고객사 내부 설치형을 기본 제공 방식으로 개발합니다. [운영 방침](docs/operating-policy.md), [Linux 표준 설치](docs/linux-installation.md), [요구 사양](docs/capacity-planning.md)을 참고하세요. 고객용 패키지 소스는 `deploy/linux`에 있으며 아래 개발용 Compose 및 Windows 실행 환경과 구분합니다.
+
 DB·파일·Git에 남아 있는 시간 정보와 변경 흔적을 수집해, 근거를 보존한 공통 타임라인을 만드는 플랫폼입니다. 연결과 라벨링을 위한 1차 구현으로 **React 화면 → Spring API → 원본 보관 → Kafka → 정규화 → 이력 조회**를 제공합니다.
 
 ## 현재 구현
@@ -16,7 +18,7 @@ DB·파일·Git에 남아 있는 시간 정보와 변경 흔적을 수집해, �
 - 대상 통합 타임라인: 승인된 DB·로그 식별자로 전체 수집 기록을 모으고 DB 생성·수정 시각 주장까지 함께 표시. 중복 제거, 조회 스냅샷·커서 페이지네이션, 원본 확인.
 - 기록 단위 라벨링: 프로젝트별 라벨 생성, 기록 1~100개 선택 후 이유와 함께 적용·철회. 기록 버전·체크섬·당시 매핑 버전 보존, 변경 저널·멱등 명령·동시성 검사.
 
-라벨 검수·기간/대상 전체 라벨·데이터셋 발행·재해석 버전 활성화는 아직 구현하지 않았습니다. 대상 매핑은 **원천별 식별자 값 하나씩의 수동 검토**를 지원하며, 자동 매핑 규칙·기간별 식별자 재사용·대상 병합/분할은 후속 범위입니다. 사용자별 인증/프로젝트 권한도 다음 단계이며, 현재 웹과 API는 **로컬 개발용 단일 관리자** 환경입니다. 연결과 라벨의 결정자는 `local-api-principal`로 기록됩니다.
+라벨 검수·기간/대상 전체 라벨·데이터셋 발행·재해석 버전 활성화는 아직 구현하지 않았습니다. 대상 매핑은 **원천별 식별자 값 하나씩의 수동 검토**를 지원하며, 자동 매핑 규칙·기간별 식별자 재사용·대상 병합/분할은 후속 범위입니다. 사용자 로그인과 프로젝트별 관리자·작업자·검수자·조회자 권한을 지원합니다. 새 승인·라벨 판단에는 실제 사용자 ID와 표시 이름이 남고, 기존 이력은 보존합니다. [로그인·권한·영속 실행 안내](docs/security-runtime.md)를 참고하세요.
 
 ### 대상 타임라인과 라벨링
 
@@ -31,12 +33,15 @@ DB·파일·Git에 남아 있는 시간 정보와 변경 흔적을 수집해, �
 
 ## 실행
 
+최초 관리자 기본 사용자명은 **`bheejun`**입니다. 초기 비밀번호는 자동 생성되는 **`.local/secrets/admin-password`** 파일에서 확인합니다. 로그인 후 **계정·권한**에서 비밀번호 변경, 사용자 생성, 프로젝트 역할 지정을 할 수 있습니다. 초기 비밀번호 파일과 서비스 키는 Git에 포함되지 않습니다.
+
 ### A. Docker Compose
 
 Docker와 Compose가 있는 환경에서:
 
 ```powershell
 .\scripts\init-fixtures.ps1           # 예제 Git 저장소 생성
+.\scripts\init-security.ps1           # 최초 관리자 비밀번호·서비스 키 생성
 docker compose up -d                 # Kafka와 PostgreSQL
 docker compose --profile apps up -d --build  # 웹·API·워커 전체
 ```
@@ -70,7 +75,7 @@ cd ..
 .\scripts\start-apps.ps1
 ```
 
-`start-infra.ps1`은 Spring Kafka의 개발용 브로커를 동적 포트로 시작합니다. 주소는 `.local/kafka.bootstrap`에 기록되어 앱 실행 시 자동 적용됩니다. **이 네이티브 Kafka의 토픽은 재시작하면 사라집니다.** 영속 Kafka와 재처리 시험에는 Compose를 사용하세요. PostgreSQL과 원본은 `.local`에 남습니다.
+`start-infra.ps1`은 영속 KRaft 브로커를 `127.0.0.1:19092`에서 시작합니다. Kafka 클러스터·메시지·consumer offset은 `.local/kafka`, PostgreSQL은 `.local/postgres`, 원본은 `.local/raw`에 보관합니다. 전체 정지·재시작 후 데이터와 로그인 세션이 유지되는 것을 실제 검증했습니다. `start-apps.ps1`은 현재 bootstrap 주소와 서비스 인증 파일을 적용합니다.
 
 기존 네이티브 환경도 `start-infra.ps1`을 다시 실행하면 mapping DB가 추가됩니다. Windows에서 실행 중인 JAR를 다시 빌드할 때는 먼저 `stop-local.ps1 -AppsOnly`로 앱을 종료하세요.
 
@@ -114,6 +119,16 @@ python scripts/validate-contracts.py
 
 데스크톱 및 390px iframe viewport에서 반응형 화면과 메뉴를 확인했습니다. [타임라인 화면](docs/screenshots/timeline.png), [모바일 화면](docs/screenshots/mobile.png).
 
+### 사용자 권한과 재시작 검증
+
+```powershell
+node scripts/entity-smoke.mjs       # 매핑 22 + 대상/라벨 23
+node scripts/auth-smoke.mjs         # 사용자·권한 23
+.\scripts\persistence-check.ps1   # 전체 재시작 후 데이터·세션 대조
+```
+
+수집 19개를 포함한 기존 통합 64개와 새 인증·권한 검사 23개를 제공합니다. 백업·격리 DB 복원 절차는 [영속 실행 안내](docs/security-runtime.md#영속성이전백업)를 참고하세요. GitHub Actions에는 Compose 재생성 검증을 정의했습니다. 로컬 Docker는 설치돼 있지 않아 컨테이너 실행은 별도 CI 확인이 필요합니다.
+
 ## 개발 구성
 
 ```text
@@ -131,9 +146,11 @@ infra/postgres/             로컬 DB 초기화
 scripts/                    실행·종료·통합 검증
 ```
 
-DB 계정은 `wc_control / local-control`, `wc_ingestion / local-ingestion`, `wc_history / local-history`, `wc_mapping / local-mapping`입니다. 원천 예제 DB `wc_fixture`는 `wc_reader / local-reader`로 읽습니다. 이 값과 기본 API key는 로컬 예제 전용입니다. `.env.example`을 참고하세요. 웹 프록시가 API key를 넣기 때문에 브라우저 로그인이나 사용자별 권한을 제공하는 구성은 아닙니다.
+DB 계정은 `wc_control / local-control`, `wc_ingestion / local-ingestion`, `wc_history / local-history`, `wc_mapping / local-mapping`입니다. 원천 예제 DB `wc_fixture`는 `wc_reader / local-reader`로 읽습니다. 이 값과 DB 비밀번호는 로컬 예제 전용입니다. `.env.example`을 참고하세요. 브라우저는 세션·CSRF로 인증하며, 서비스 간 내부 경로는 별도의 서비스 키를 사용합니다. 웹 프록시는 공통 API key를 주입하지 않습니다.
 
 ## 설계 문서
+
+- [로그인·프로젝트 권한·영속 실행·백업/복원](docs/security-runtime.md)
 
 - [원격 개발 인수인계와 실행·검증·커밋 절차](docs/HANDOFF.md)
 - [실제 MSA 구조·확장 방법·API·운영 제약](docs/msa-runtime.md)

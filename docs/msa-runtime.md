@@ -1,6 +1,6 @@
 # WiseChronicle 1차 구현: 서비스 경계와 실행 설계
 
-2026-10-21. 코드 기준 구현 범위다. 대상 매핑 제안·승인·거절·철회, 승인 대상 통합 타임라인, 기록 단위 라벨 적용·철회를 포함한다. 세부 API와 판단 보존 규칙은 [대상 타임라인·라벨링](entity-labeling.md), 전체 목표는 `mvp-architecture.md`에 있다.
+2026-10-21. 코드 기준 구현 범위다. 로그인·프로젝트 권한·영속 브로커와 복원 검증은 [영속 실행과 접근 제어](security-runtime.md)에 정리했다. 대상 매핑 제안·승인·거절·철회, 승인 대상 통합 타임라인, 기록 단위 라벨 적용·철회를 포함한다. 세부 API와 판단 보존 규칙은 [대상 타임라인·라벨링](entity-labeling.md), 전체 목표는 `mvp-architecture.md`에 있다.
 
 ## 1. 서비스는 업무 책임으로, 워커는 부하 유형으로 분리
 
@@ -142,7 +142,7 @@ DB/Git 작업이 lease를 잃으면 새 snapshot 요청이 필요하다. 진행 
 
 ## 7. 주요 API
 
-기본 header: `X-Api-Key: local-development-key`. 명령에는 `Idempotency-Key`를 지정한다. 아래 경로에는 모두 `/api/v1` prefix가 붙는다.
+브라우저는 로그인 세션을 사용한다. 변경 요청에는 `X-CSRF-TOKEN`과 `Idempotency-Key`를 지정한다. 각 서비스가 프로젝트 권한을 검사하며 서비스 키는 별도 내부 경로에만 허용한다. 아래 경로에는 모두 `/api/v1` prefix가 붙는다.
 
 | 서비스 | 메서드 / 경로 | 요청 |
 |---|---|---|
@@ -167,7 +167,7 @@ DB/Git 작업이 lease를 잃으면 새 snapshot 요청이 필요하다. 진행 
 
 같은 멱등 키로 다른 요청은 409, aggregate version 충돌은 412다. 업로드·수집은 202를 반환한다. `COMPLETED`는 원본 수집 완료이며 정규화 완료보다 먼저 보일 수 있다.
 
-카탈로그는 생성 전용이다. 임의 SQL·JDBC URL·비밀번호를 웹에서 받지 않는다. DB 연결과 Git repository는 서버 환경 변수로 설정한다. 원천별 credential reference·권한·정책 저장은 후속이다. 웹 프록시의 공통 API key는 사용자별 인증이 아니다.
+카탈로그는 생성 전용이다. 임의 SQL·JDBC URL·비밀번호를 웹에서 받지 않는다. DB 연결과 Git repository는 서버 환경 변수로 설정한다. 원천별 credential reference·권한·정책 저장은 후속이다. 웹 프록시는 공통 API key를 주입하지 않는다. 사용자·역할은 control의 인증 API로 확인하며 다른 서비스가 control DB를 직접 조회하지 않는다.
 
 ## 8. 대용량 운영으로 가는 순서
 
@@ -202,7 +202,7 @@ DB/Git 작업이 lease를 잃으면 새 snapshot 요청이 필요하다. 진행 
 3. **정규화 병렬화**: 유형별 consumer pool과 topic partition을 조정한다. API와 normalizer를 각각 늘린다.
 4. **DB 병목 완화**: history insert를 JDBC batch/COPY로 바꾸고, count를 누적 projection으로 옮긴다. 연결 수는 인스턴스 수 × Hikari pool 수에 원천 DB 연결을 더해 계산한다. pool 기본 상한은 6, minimum idle은 1이다. `DB_POOL_SIZE`로 조정하며 instance 확장 전에 DB budget을 확인한다.
 5. **저장소 분리**: raw는 S3, history는 시간/프로젝트 partition 또는 별도 조회 저장소로 확장한다. 영속 journal 정합성과 snapshot 의미를 유지한다. 현재 DB partitioning은 미적용이다.
-6. **운영 안정화**: 복제 Kafka, 비밀 관리, TLS/ACL, OIDC·프로젝트 RBAC, 백업/복구, schema compatibility CI, 보존/삭제 정책, quarantine 재처리와 parser 버전 활성화.
+6. **운영 안정화**: 복제 Kafka, 비밀 관리, TLS/ACL, OIDC/SSO(로컬 계정·프로젝트 RBAC는 구현), 운영 재해 복구(네이티브 백업/격리 복원은 검증), schema compatibility CI, 보존/삭제 정책, quarantine 재처리와 parser 버전 활성화.
 
 outbox pending, timeline `(project, source?, sort_time, sequence)`, journal `(project, revision)`, snapshot cleanup에 필요한 인덱스를 둔다. Kafka는 기본 6 partitions / replica 1의 로컬 환경이며 throughput·SLA 수치는 측정하지 않았다.
 

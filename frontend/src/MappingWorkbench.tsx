@@ -4,6 +4,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { ArrowRight, Check, Database, FileText, Link2, Plus, X } from 'lucide-react'
 import { api, command } from './api'
 import './mapping.css'
+import { usePermission } from './Auth'
 
 type Source = { source_id: string; name: string; type: string }
 type RecordData = {
@@ -21,7 +22,7 @@ type Mapping = {
   created_at: string; updated_at: string; evidence: { database: Proof; log: Proof }
 }
 type AuditEvent = { record_id: string; recorded_at: string; aggregate: { version: number }
-  actor: { id: string }; payload: { from_status: string; to_status: string; reason: string } }
+  actor: { id: string; display_name?: string }; payload: { from_status: string; to_status: string; reason: string } }
 type EvidenceData = { record: RecordData; evidence: { raw: Record<string, unknown>; checksum: string } }
 const statuses: Record<string,string> = { PROPOSED: '검토 대기', APPROVED: '승인', REJECTED: '거절', WITHDRAWN: '철회' }
 const actions: Record<string,string> = { APPROVE: '승인', REJECT: '거절', WITHDRAW: '철회' }
@@ -55,6 +56,7 @@ function useProof(project: string, selection?: Endpoint) {
 export default function MappingWorkbench({ project, sources, openEntity }: { project: string; sources: Source[]; openEntity: (id: string) => void }) {
   const client = useQueryClient()
   const base = `/projects/${encodeURIComponent(project)}`
+  const { write } = usePermission(project)
   const [creating, setCreating] = useState(false)
   const [status, setStatus] = useState('')
   const [selected, setSelected] = useState('')
@@ -76,7 +78,7 @@ export default function MappingWorkbench({ project, sources, openEntity }: { pro
     {notice && <div className="notice" role="status">{notice}<button className="icon-button" aria-label="매핑 알림 닫기" onClick={() => setNotice('')}><X size={15} /></button></div>}
     <section className="workbench">
       <div className="section-toolbar"><div><h2><Link2 size={16} /> 대상 연결</h2><p className="caption">승인된 연결만 대상 식별에 사용됩니다. 원본 기록은 그대로 보존됩니다.</p></div>
-        <button className="primary" onClick={() => { setCreating(!creating); setSelected('') }}><Plus size={15} />{creating ? '제안 작성 닫기' : '연결 제안 만들기'}</button></div>
+        <button className="primary" disabled={!write} onClick={() => { setCreating(!creating); setSelected('') }}><Plus size={15} />{creating ? '제안 작성 닫기' : '연결 제안 만들기'}</button></div>
       {creating && <ProposalForm project={project} sources={sources} done={item => {
         setCreating(false); setSelected(item.mapping_id); setStatus('')
         changed('연결을 제안했습니다. 양쪽 근거를 검토하고 승인 또는 거절하세요.')
@@ -190,6 +192,7 @@ function ProofCard({ title, selection, proof, error, sources }: { title: string;
 
 function Review({ project, id, sources, close, changed }: { project: string; id: string; sources: Source[]; close: () => void; changed: (message: string) => void }) {
   const base = `/projects/${encodeURIComponent(project)}`
+  const { review } = usePermission(project)
   const [decision, setDecision] = useState<{ action: string; version: number }>()
   const [reason, setReason] = useState('')
   const retryable = useRetryableCommand()
@@ -222,7 +225,7 @@ function Review({ project, id, sources, close, changed }: { project: string; id:
         <ProofCard title="로그 근거" selection={mapping.evidence.log.identifier} proof={logProof.data} error={logProof.error?.message} sources={sources} />
       </div>
       {mapping.status === 'APPROVED' && <div className="approved-note"><Check size={16} /><span>이 로그 식별자는 위 DB 대상에 연결되어 있습니다. 같은 원천·이름공간·값의 기록에 적용되며, 철회하면 대상 식별에서 제외됩니다.</span></div>}
-      {!decision && <div className="review-buttons">{(mapping.status === 'PROPOSED' ? ['REJECT', 'APPROVE'] : mapping.status === 'APPROVED' ? ['WITHDRAW'] : []).map(action =>
+      {review && !decision && <div className="review-buttons">{(mapping.status === 'PROPOSED' ? ['REJECT', 'APPROVE'] : mapping.status === 'APPROVED' ? ['WITHDRAW'] : []).map(action =>
         <button key={action} className={action === 'APPROVE' ? 'primary' : 'secondary'} disabled={mutation.isPending || (action === 'APPROVE' && !proofAvailable)}
           onClick={() => { setDecision({ action, version: mapping.version }); setReason(''); mutation.reset() }}>연결 {actions[action]}</button>)}</div>}
       {decision && <form className="mapping-reason" onSubmit={e => { e.preventDefault(); mutation.mutate() }}>
@@ -237,7 +240,7 @@ function Review({ project, id, sources, close, changed }: { project: string; id:
       <div className="mapping-audit"><h3>연결 판단 이력</h3>
         {audit.error && <div className="error" role="alert">{audit.error.message}</div>}
         {audit.data?.map(event => <article key={event.record_id}><span className={'mapping-status ' + event.payload.to_status.toLowerCase()}>{statuses[event.payload.to_status]}</span>
-          <div><strong>v{event.aggregate.version} · {stamp(event.recorded_at)}</strong><p>{event.payload.reason}</p><small>결정자: {event.actor.id}</small></div></article>)}
+          <div><strong>v{event.aggregate.version} · {stamp(event.recorded_at)}</strong><p>{event.payload.reason}</p><small>결정자: {event.actor.display_name || event.actor.id}</small></div></article>)}
       </div>
     </div>}
   </section>
