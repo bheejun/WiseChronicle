@@ -7,6 +7,7 @@
 | `src/components/ui` 밖에서 `<button>`, `<input>`, `<select>`, `<textarea>`, `<table>`, `<dialog>`를 직접 쓰지 않는다 | ESLint `design-system/no-raw-element` |
 | TSX `style` 속성을 쓰지 않는다 | ESLint `design-system/no-inline-style` |
 | Tailwind 임의값으로 색·간격·radius를 하드코딩하지 않는다(`bg-[#...]`, `p-[13px]`, `rounded-[9px]`) | ESLint `design-system/no-arbitrary-value` |
+| 글자 크기·줄 높이·자간·브레이크포인트는 Tailwind 기본 단계만 쓴다(`text-[11px]`, `leading-[1.7]`, `max-[700px]:` 금지) | ESLint `design-system/no-arbitrary-value` |
 | hex·rgb·hsl 색은 `src/ui.css`에서만 정의한다 | ESLint `design-system/no-color-literal`, Stylelint `color-no-hex`·`function-disallowed-list`·`color-named` |
 | CSS에서 간격·radius를 px/rem으로 하드코딩하지 않는다 | Stylelint `declaration-property-unit-disallowed-list` |
 | `cn`은 `@/lib/utils`에서 가져온다(shadcn CLI가 `"cn"`으로 잘못 생성함) | ESLint `no-restricted-imports` |

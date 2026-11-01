@@ -6,6 +6,12 @@ const themeFile = new URL('../src/ui.css', import.meta.url)
 const ROOT_PX = 16
 const SPACING_STEP_PX = ROOT_PX / 4
 const RADIUS_TOKENS = { sm: 6, md: 8, lg: 10, xl: 14, '2xl': 16, '3xl': 24 }
+// Tailwind's default type, line-height, tracking and breakpoint scales (ADR 0002: only these steps).
+const FONT_SIZES = { xs: 12, sm: 14, base: 16, lg: 18, xl: 20, '2xl': 24, '3xl': 30, '4xl': 36 }
+const LEADINGS = { none: 1, tight: 1.25, snug: 1.375, normal: 1.5, relaxed: 1.625, loose: 2 }
+const TRACKINGS = { tighter: -0.05, tight: -0.025, normal: 0, wide: 0.025, wider: 0.05, widest: 0.1 }
+const BREAKPOINTS = { sm: 640, md: 768, lg: 1024, xl: 1280, '2xl': 1536 }
+const nearest = (scale, value) => Object.entries(scale).sort((a, b) => Math.abs(a[1] - value) - Math.abs(b[1] - value))[0][0]
 
 const REPLACEMENTS = {
   button: '@/components/ui/button의 Button',
@@ -79,6 +85,12 @@ function utilityOf(token) {
 }
 
 function arbitraryProblem(token) {
+  const breakpoint = /(?:^|:)(max|min)-\[([\d.]+)(px|rem|em)\]:/.exec(token)
+  if (breakpoint) {
+    const px = Number(breakpoint[2]) * (breakpoint[3] === 'px' ? 1 : ROOT_PX)
+    const name = nearest(BREAKPOINTS, px)
+    return { kind: 'breakpoint', replacement: `${breakpoint[1] === 'max' ? `max-${name}:` : `${name}:`}를 쓰세요(Tailwind 기본 브레이크포인트 ${name} = ${BREAKPOINTS[name]}px).` }
+  }
   const utility = utilityOf(token)
   const m = /^(-?)([a-z]+(?:-[a-z]+)*)-\[(.+)\]$/.exec(utility)
   if (!m) return null
@@ -87,6 +99,18 @@ function arbitraryProblem(token) {
   if (value.includes('var(--')) return null
   if (COLOR_PREFIXES.has(prefix) && COLOR_VALUE.test(value)) return { kind: 'color', replacement: suggestColor(value, prefix) }
   const len = LENGTH_VALUE.exec(value)
+  if (len && prefix === 'text') {
+    const name = nearest(FONT_SIZES, Number(len[2]) * (len[3] === 'px' ? 1 : ROOT_PX))
+    return { kind: 'font-size', replacement: `text-${name}를 쓰세요(${FONT_SIZES[name]}px).` }
+  }
+  if (prefix === 'leading' && /^[\d.]+(px|rem|em)?$/.test(value)) {
+    const ratio = len ? (Number(len[2]) * (len[3] === 'px' ? 1 : ROOT_PX)) / ROOT_PX : Number(value)
+    return { kind: 'line-height', replacement: `leading-${nearest(LEADINGS, ratio)}를 쓰세요.` }
+  }
+  if (prefix === 'tracking' && /^-?[\d.]+(px|em)$/.test(value)) {
+    const em = value.endsWith('em') ? parseFloat(value) : parseFloat(value) / ROOT_PX
+    return { kind: 'letter-spacing', replacement: `tracking-${nearest(TRACKINGS, em)}를 쓰세요.` }
+  }
   if (len && (SPACING_PREFIXES.has(prefix) || RADIUS_PREFIXES.has(prefix))) {
     const px = Number(len[2]) * (len[3] === 'px' ? 1 : ROOT_PX)
     return { kind: RADIUS_PREFIXES.has(prefix) ? 'radius' : 'spacing', replacement: suggestLength(prefix, sign || len[1], px) }
@@ -129,7 +153,7 @@ const noArbitraryValue = {
   meta: { type: 'problem', docs: { description: 'No hard-coded color, spacing or radius in Tailwind arbitrary values.' },
     messages: { arbitrary: '{{token}}: 하드코딩된 {{kind}}입니다. 대신 {{replacement}}' }, schema: [] },
   create(context) {
-    const kinds = { color: '색', spacing: '간격', radius: 'radius' }
+    const kinds = { color: '색', spacing: '간격', radius: 'radius', 'font-size': '글자 크기', 'line-height': '줄 높이', 'letter-spacing': '자간', breakpoint: '브레이크포인트' }
     return eachString(context, (node, text) => {
       for (const token of text.split(/\s+/)) {
         const problem = token.includes('[') && arbitraryProblem(token)
