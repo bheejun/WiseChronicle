@@ -7,11 +7,18 @@ const file = 'eslint-suppressions.json'
 const baseRef = process.env.LINT_BASE_REF || 'origin/main'
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
 
+const hasRef = ref => { try { git('rev-parse', '--verify', '--quiet', `${ref}^{commit}`); return true } catch { return false } }
+
+// Without a readable base, compare against an empty allowlist: any entry fails.
 function readBase() {
-  const spec = `${baseRef}:frontend/${file}`
-  try { return git('show', spec) } catch {}
-  try { git('fetch', '--quiet', '--depth=1', 'origin', baseRef.replace(/^origin\//, '')); return git('show', spec) } catch {}
-  return null
+  let ref = baseRef
+  if (!hasRef(ref)) {
+    // Only fetch a missing ref. --depth would turn a full clone (and every worktree sharing it) into a shallow one, so keep it to clones that are already shallow, like CI checkouts.
+    const shallow = git('rev-parse', '--is-shallow-repository').trim() === 'true'
+    try { git('fetch', '--quiet', ...(shallow ? ['--depth=1'] : []), 'origin', baseRef.replace(/^origin\//, '')) } catch { return null }
+    ref = hasRef(baseRef) ? baseRef : 'FETCH_HEAD'
+  }
+  try { return git('show', `${ref}:frontend/${file}`) } catch { return null }
 }
 
 function readCurrent() {
