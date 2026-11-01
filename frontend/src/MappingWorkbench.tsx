@@ -1,19 +1,21 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRight, Check, ChevronRight, CircleAlert, Database, FileText, Link2, Plus, Search, TriangleAlert, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, command } from './api'
 import { usePermission } from './Auth'
+import { cn } from '@/lib/utils'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -79,6 +81,15 @@ const Hint = ({ children }: { children: string }) => <p className="py-6 text-cen
 const LoadMore = ({ children, ...props }: React.ComponentProps<typeof Button>) =>
   <Button variant="outline" className="w-full" {...props}>{children}</Button>
 const filters = [['ALL', '전체'], ...Object.entries(statuses)]
+// Takes Tailwind's own breakpoint widths, so the review switches layout exactly where the lg and md classes do.
+function useMedia(query: string) {
+  const subscribe = useCallback((change: () => void) => {
+    const list = window.matchMedia(query)
+    list.addEventListener('change', change)
+    return () => list.removeEventListener('change', change)
+  }, [query])
+  return useSyncExternalStore(subscribe, () => window.matchMedia(query).matches)
+}
 
 export default function MappingWorkbench({ project, sources, openEntity }: { project: string; sources: Source[]; openEntity: (id: string) => void }) {
   const client = useQueryClient()
@@ -87,6 +98,11 @@ export default function MappingWorkbench({ project, sources, openEntity }: { pro
   const [creating, setCreating] = useState(false)
   const [status, setStatus] = useState('')
   const [selected, setSelected] = useState('')
+  // The sheet keeps showing the last review while it slides out after selected clears.
+  const [sheetId, setSheetId] = useState(selected)
+  if (selected && selected !== sheetId) setSheetId(selected)
+  const wide = useMedia('(width >= 64rem)')
+  const phone = useMedia('(width < 48rem)')
   const list = useInfiniteQuery({
     queryKey: ['mappings', project, status], initialPageParam: 0,
     queryFn: ({ pageParam }) => api<Page<Mapping>>(base + '/mappings?' + new URLSearchParams({ status, after: String(pageParam) })),
@@ -100,6 +116,7 @@ export default function MappingWorkbench({ project, sources, openEntity }: { pro
     void client.invalidateQueries({ queryKey: ['mapping-audit', project] })
     void client.invalidateQueries({ queryKey: ['journal', project] })
   }
+  const review = (id: string) => <Review key={id} project={project} id={id} sources={sources} wide={wide} close={() => setSelected('')} changed={changed} openEntity={openEntity} />
   return <div className="grid gap-6">
     <Card className="gap-0 py-0">
       <CardHeader className="flex flex-wrap items-start justify-between gap-4 border-b pt-6">
@@ -113,7 +130,7 @@ export default function MappingWorkbench({ project, sources, openEntity }: { pro
         setCreating(false); setSelected(item.mapping_id); setStatus('')
         changed('연결을 제안했습니다. 양쪽 근거를 검토하고 승인 또는 거절하세요.')
       }} />}
-      <div className="border-b px-6 py-3">
+      <div className="overflow-x-auto border-b px-6 py-3">
         {/* Radix gives single-select items radio semantics; these stay toggle buttons with aria-pressed, each its own tab stop. */}
         <ToggleGroup type="single" variant="outline" size="sm" role="group" rovingFocus={false} aria-label="연결 상태 필터"
           value={status || 'ALL'} onValueChange={value => { if (value) setStatus(value === 'ALL' ? '' : value) }}>
@@ -143,8 +160,11 @@ export default function MappingWorkbench({ project, sources, openEntity }: { pro
       </Empty>}
       {list.hasNextPage && <div className="border-t px-6 py-4"><LoadMore disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>연결 더 보기</LoadMore></div>}
     </Card>
-    {rows.find(r => r.mapping_id === selected)?.status === 'APPROVED' && <Button className="justify-self-start" onClick={() => openEntity(rows.find(r => r.mapping_id === selected)!.entity_id)}>대상 타임라인 · 라벨링 열기 <ArrowRight /></Button>}
-    {selected && <Review key={selected} project={project} id={selected} sources={sources} close={() => setSelected('')} changed={changed} />}
+    {wide ? selected && review(selected) : <Sheet open={!!selected} onOpenChange={open => { if (!open) setSelected('') }}>
+      <SheetContent side={phone ? 'bottom' : 'right'} showCloseButton={false} className={cn('gap-0', phone ? 'h-11/12 rounded-t-xl' : 'w-full sm:max-w-2xl')}>
+        {sheetId && review(sheetId)}
+      </SheetContent>
+    </Sheet>}
     <p className="text-xs text-muted-foreground">판단은 로그인한 사용자 이름으로 기록됩니다. 연결 범위는 원천·이름공간·값이며, 식별자 재사용 기간에 따른 구분은 아직 지원하지 않습니다.</p>
   </div>
 }
@@ -278,7 +298,9 @@ const Payload = ({ value }: { value: unknown }) =>
     <pre className="p-3 font-mono text-xs whitespace-pre-wrap wrap-anywhere">{JSON.stringify(value, null, 2)}</pre>
   </ScrollArea>
 
-function Review({ project, id, sources, close, changed }: { project: string; id: string; sources: Source[]; close: () => void; changed: (message: string) => void }) {
+function Review({ project, id, sources, wide, close, changed, openEntity }: {
+  project: string; id: string; sources: Source[]; wide: boolean; close: () => void; changed: (message: string) => void; openEntity: (id: string) => void
+}) {
   const base = `/projects/${encodeURIComponent(project)}`
   const { review } = usePermission(project)
   const [decision, setDecision] = useState<{ action: string; version: number }>()
@@ -289,6 +311,7 @@ function Review({ project, id, sources, close, changed }: { project: string; id:
   const audit = useQuery({ queryKey: ['mapping-audit', project, id], queryFn: () => api<AuditEvent[]>(base + `/mapping-events?mappingId=${id}`) })
   const mapping = detail.data
   const loaded = !!mapping
+  // Only the inline review carries the ref; the sheet opens over the list and leaves its scroll position alone.
   useEffect(() => { if (loaded) panel.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, [loaded])
   const dbProof = useProof(project, mapping?.evidence.database.identifier)
   const logProof = useProof(project, mapping?.evidence.log.identifier)
@@ -301,41 +324,89 @@ function Review({ project, id, sources, close, changed }: { project: string; id:
     onError: () => { void detail.refetch(); void audit.refetch() },
   })
   const proofAvailable = !!dbProof.data && !!logProof.data
-  return <section ref={panel} className="scroll-mt-4">
-    <Card className="gap-0 overflow-hidden rounded-lg py-0 shadow-none">
-      <CardHeader className="border-b px-5 py-5">
-        <CardTitle className="flex items-center gap-2 text-sm"><h2 className="text-sm font-semibold">연결 근거 검토</h2>{mapping && <StatusBadge status={mapping.status} />}</CardTitle>
-        <CardDescription className="text-xs">원천과 이름공간이 다른 식별자를 같은 DB 대상에 연결합니다.</CardDescription>
-        <CardAction><Button variant="ghost" size="icon" aria-label="연결 검토 닫기" onClick={close}><X className="size-5" /></Button></CardAction>
+  const approved = mapping?.status === 'APPROVED'
+  const choices = !review || decision ? [] : mapping?.status === 'PROPOSED' ? ['REJECT', 'APPROVE'] : approved ? ['WITHDRAW'] : []
+  const badge = mapping && <StatusBadge status={mapping.status} />
+  const description = '원천과 이름공간이 다른 식별자를 같은 DB 대상에 연결합니다.'
+  const closeButton = <Button variant="ghost" size="icon" className="shrink-0" aria-label="연결 검토 닫기" onClick={close}><X /></Button>
+
+  const body = <>
+    {detail.error && <ErrorAlert message={detail.error.message} />}
+    {detail.isLoading && <div role="status" className="grid gap-4"><span className="sr-only">연결을 불러오는 중…</span>
+      <Skeleton className="h-20" /><div className="grid gap-4 xl:grid-cols-2"><Skeleton className="h-64" /><Skeleton className="h-64" /></div></div>}
+    {mapping && <>
+      <dl className="flex flex-wrap gap-x-8 gap-y-3 text-sm">
+        <div className="grid min-w-0 gap-1"><dt className="text-xs text-muted-foreground">대상</dt><dd><code className="font-mono text-xs wrap-anywhere">{mapping.entity_id}</code></dd></div>
+        <div className="grid gap-1"><dt className="text-xs text-muted-foreground">판단 버전</dt><dd className="tabular-nums">v{mapping.version}</dd></div>
+      </dl>
+      <div className="grid gap-1 rounded-lg bg-muted p-4">
+        <p className="text-xs font-medium text-muted-foreground">최근 판단 이유</p>
+        <p className="text-sm whitespace-pre-wrap wrap-anywhere">{mapping.reason}</p>
+      </div>
+      <div className="grid gap-4 xl:grid-cols-2">
+        <ProofCard title="DB 관측 근거" selection={mapping.evidence.database.identifier} proof={dbProof.data} error={dbProof.error?.message} sources={sources} />
+        <ProofCard title="로그 근거" selection={mapping.evidence.log.identifier} proof={logProof.data} error={logProof.error?.message} sources={sources} />
+      </div>
+      {approved && <p className="flex items-start gap-2 rounded-lg border border-success/20 bg-success-surface p-4 text-sm text-success"><Check className="mt-0.5 size-4 shrink-0" />이 로그 식별자는 위 DB 대상에 연결되어 있습니다. 같은 원천·이름공간·값의 기록에 적용되며, 철회하면 대상 식별에서 제외됩니다.</p>}
+      <section className="grid gap-4">
+        <h3 className="text-sm font-semibold">연결 판단 이력</h3>
+        {audit.error && <ErrorAlert message={audit.error.message} />}
+        <ol>{audit.data?.map(event => <li key={event.record_id} className="group flex gap-3">
+          <span aria-hidden="true" className="flex flex-col items-center">
+            <span className="mt-1.5 size-2.5 shrink-0 rounded-full border-2 border-primary bg-background" />
+            <span className="mt-1 w-px flex-1 bg-border group-last:hidden" />
+          </span>
+          <div className="grid min-w-0 flex-1 gap-1.5 pb-6 group-last:pb-0">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground tabular-nums">
+              <StatusBadge status={event.payload.to_status} /><span>v{event.aggregate.version} · <time dateTime={event.recorded_at}>{stamp(event.recorded_at)}</time></span>
+            </div>
+            <p className="text-sm whitespace-pre-wrap wrap-anywhere">{event.payload.reason}</p>
+            <p className="text-xs text-muted-foreground">결정자: {event.actor.display_name || event.actor.id}</p>
+          </div>
+        </li>)}</ol>
+      </section>
+    </>}
+  </>
+
+  const footer = mapping && (decision || approved || choices.length > 0) && <div className="grid w-full gap-4">
+    {decision && <form className="grid gap-2" onSubmit={e => { e.preventDefault(); mutation.mutate() }}>
+      <Label htmlFor="decision-reason">{actions[decision.action]} 이유 · 검토한 버전 v{decision.version}</Label>
+      <Textarea id="decision-reason" aria-describedby="decision-reason-help" autoFocus required maxLength={2000} value={reason} onChange={e => setReason(e.target.value)} placeholder="원본에서 확인한 내용과 판단 이유를 남겨주세요." className="min-h-24" />
+      <p id="decision-reason-help" className="text-xs text-muted-foreground">판단은 로그인한 사용자 이름으로 기록됩니다.</p>
+      {decision.action === 'WITHDRAW' && <Caveat>철회 이후 이 연결은 대상 식별에서 제외되며, 승인과 철회 이력은 보존됩니다.</Caveat>}
+      {mapping.version !== decision.version && <ErrorAlert message="다른 요청으로 상태가 변경되었습니다. 취소 후 최신 근거를 확인하세요." />}
+      {mutation.error && <ErrorAlert message={mutation.error.message} />}
+      <div className="flex justify-end gap-2 pt-2"><Button type="button" variant="outline" disabled={mutation.isPending} onClick={() => setDecision(undefined)}>취소</Button>
+        <Button disabled={mutation.isPending || !reason.trim() || mapping.version !== decision.version}>{actions[decision.action]} 확정</Button></div>
+    </form>}
+    {(approved || choices.length > 0) && <div className="flex flex-wrap items-center gap-2">
+      {approved && <Button variant="outline" onClick={() => openEntity(mapping.entity_id)}>대상 타임라인 · 라벨링 열기 <ArrowRight /></Button>}
+      {choices.length > 0 && <div className="ml-auto flex gap-2">{choices.map(action =>
+        <Button key={action} variant={action === 'APPROVE' ? 'default' : 'outline'} disabled={mutation.isPending || (action === 'APPROVE' && !proofAvailable)}
+          onClick={() => { setDecision({ action, version: mapping.version }); setReason(''); mutation.reset() }}>연결 {actions[action]}</Button>)}</div>}
+    </div>}
+  </div>
+
+  if (wide) return <section ref={panel} className="scroll-mt-20">
+    <Card className="gap-0 py-0">
+      <CardHeader className="border-b pt-6">
+        <CardTitle className="flex items-center gap-2"><h2>연결 근거 검토</h2>{badge}</CardTitle>
+        <CardDescription>{description}</CardDescription>
+        <CardAction>{closeButton}</CardAction>
       </CardHeader>
-      {detail.error && <div className="px-5 pt-4"><ErrorAlert message={detail.error.message} /></div>}
-      {detail.isLoading && <p className="p-8 text-center text-xs text-muted-foreground">연결을 불러오는 중…</p>}
-      {mapping && <CardContent className="grid gap-4 p-4 sm:p-5">
-        <div className="flex flex-wrap justify-between gap-x-5 gap-y-2 text-[11px] text-muted-foreground"><span>대상 <code className="font-mono wrap-anywhere">{mapping.entity_id}</code></span><span>판단 버전 v{mapping.version}</span></div>
-        <p className="rounded-md bg-muted p-4 text-sm leading-loose wrap-anywhere whitespace-pre-wrap"><strong className="mb-1 block text-[11px] font-medium text-muted-foreground">최근 판단 이유</strong>{mapping.reason}</p>
-        <div className="grid gap-4 xl:grid-cols-2">
-          <ProofCard title="DB 관측 근거" selection={mapping.evidence.database.identifier} proof={dbProof.data} error={dbProof.error?.message} sources={sources} />
-          <ProofCard title="로그 근거" selection={mapping.evidence.log.identifier} proof={logProof.data} error={logProof.error?.message} sources={sources} />
-        </div>
-        {mapping.status === 'APPROVED' && <div className="flex items-start gap-2.5 rounded-md border border-success/20 bg-success-surface p-3.5 text-xs leading-loose text-success"><Check className="mt-1 size-4 shrink-0" /><span>이 로그 식별자는 위 DB 대상에 연결되어 있습니다. 같은 원천·이름공간·값의 기록에 적용되며, 철회하면 대상 식별에서 제외됩니다.</span></div>}
-        {review && !decision && <div className="flex justify-end gap-2">{(mapping.status === 'PROPOSED' ? ['REJECT', 'APPROVE'] : mapping.status === 'APPROVED' ? ['WITHDRAW'] : []).map(action =>
-          <Button key={action} variant={action === 'APPROVE' ? 'default' : 'outline'} disabled={mutation.isPending || (action === 'APPROVE' && !proofAvailable)}
-            onClick={() => { setDecision({ action, version: mapping.version }); setReason(''); mutation.reset() }}>연결 {actions[action]}</Button>)}</div>}
-        {decision && <form className="grid gap-2.5" onSubmit={e => { e.preventDefault(); mutation.mutate() }}>
-          <Label htmlFor="decision-reason" className="text-xs font-normal text-muted-foreground">{actions[decision.action]} 이유 · 검토한 버전 v{decision.version}</Label>
-          <Textarea id="decision-reason" autoFocus required maxLength={2000} value={reason} onChange={e => setReason(e.target.value)} placeholder="원본에서 확인한 내용과 판단 이유를 남겨주세요." className="min-h-24 bg-card leading-relaxed" />
-          {decision.action === 'WITHDRAW' && <Caveat>철회 이후 이 연결은 대상 식별에서 제외되며, 승인과 철회 이력은 보존됩니다.</Caveat>}
-          {mapping.version !== decision.version && <ErrorAlert message="다른 요청으로 상태가 변경되었습니다. 취소 후 최신 근거를 확인하세요." />}
-          {mutation.error && <ErrorAlert message={mutation.error.message} />}
-          <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={mutation.isPending} onClick={() => setDecision(undefined)}>취소</Button>
-            <Button disabled={mutation.isPending || !reason.trim() || mapping.version !== decision.version}>{actions[decision.action]} 확정</Button></div>
-        </form>}
-        <div className="mt-2 border-t pt-5"><h3 className="text-sm font-semibold">연결 판단 이력</h3>
-          {audit.error && <div className="mt-3"><ErrorAlert message={audit.error.message} /></div>}
-          {audit.data?.map(event => <article key={event.record_id} className="flex items-start gap-3 border-b py-4 last:border-b-0 sm:gap-4"><StatusBadge status={event.payload.to_status} />
-            <div className="min-w-0"><strong className="text-[11px] font-medium text-muted-foreground">v{event.aggregate.version} · {stamp(event.recorded_at)}</strong><p className="my-2 text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap">{event.payload.reason}</p><small className="text-[10px] text-muted-foreground">결정자: {event.actor.display_name || event.actor.id}</small></div></article>)}
-        </div>
-      </CardContent>}
+      <CardContent className="grid gap-6 py-6">{body}</CardContent>
+      {footer && <CardFooter className="border-t pb-6">{footer}</CardFooter>}
     </Card>
   </section>
+  return <>
+    <SheetHeader className="flex-row items-start gap-2 border-b">
+      <div className="grid min-w-0 flex-1 gap-1.5">
+        <div className="flex items-center gap-2"><SheetTitle>연결 근거 검토</SheetTitle>{badge}</div>
+        <SheetDescription>{description}</SheetDescription>
+      </div>
+      {closeButton}
+    </SheetHeader>
+    <div className="grid min-h-0 flex-1 content-start gap-6 overflow-y-auto p-4">{body}</div>
+    {footer && <SheetFooter className="border-t">{footer}</SheetFooter>}
+  </>
 }
