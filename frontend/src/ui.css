@@ -44,6 +44,8 @@
   --sidebar-accent-foreground: #0f172b;
   --sidebar-border: #e2e8f0;
   --sidebar-ring: #7aa2d7;
+  --sidebar-width: 16rem;
+  --sidebar-width-icon: 3rem;
   /* Legacy names still used by App.tsx; the app shell PR replaces them and deletes these. */
   --sidebar-surface: var(--sidebar-accent);
   --sidebar-label: var(--muted-foreground);
