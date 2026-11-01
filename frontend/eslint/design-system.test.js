@@ -43,19 +43,21 @@ tester.run('no-arbitrary-value', rule('no-arbitrary-value'), {
     "const c = 'max-[700px]:hidden w-[238px] text-[11px] bg-[var(--sidebar)] grid-cols-[0_1fr]'",
   ],
   invalid: [
-    { code: "const c = 'bg-[#223348]'", errors: [{ message: 'bg-[#223348]: 하드코딩된 색입니다. 대신 bg-foreground를 쓰세요(토큰 --foreground).' }] },
+    { code: "const c = 'bg-[#020618]'", errors: [{ message: 'bg-[#020618]: 하드코딩된 색입니다. 대신 bg-foreground를 쓰세요(토큰 --foreground).' }] },
+    // A .dark value names the same token
+    { code: "const c = 'bg-[#80aee9]'", errors: [{ message: 'bg-[#80aee9]: 하드코딩된 색입니다. 대신 bg-primary를 쓰세요(토큰 --primary).' }] },
     // App.tsx sidebar before tokens existed for it
     { code: "const c = 'max-[700px]:text-[#abcdef]'", errors: [{ message: /^max-\[700px\]:text-\[#abcdef\]: 하드코딩된 색입니다. 대신 ui.css 토큰을 쓰세요. 가장 가까운 것은 text-/ }] },
-    { code: "const c = `p-[13px] ${x}`", errors: [{ message: 'p-[13px]: 하드코딩된 간격입니다. 대신 p-3.5를 쓰세요(spacing 1단계 = 3.5px).' }] },
-    { code: "const c = '-mt-[7px]'", errors: [{ message: '-mt-[7px]: 하드코딩된 간격입니다. 대신 -mt-2를 쓰세요(spacing 1단계 = 3.5px).' }] },
-    { code: "const c = 'rounded-[9px]'", errors: [{ message: 'rounded-[9px]: 하드코딩된 radius입니다. 대신 rounded-xl를 쓰세요(radius 토큰 --radius-xl).' }] },
+    { code: "const c = `p-[13px] ${x}`", errors: [{ message: 'p-[13px]: 하드코딩된 간격입니다. 대신 p-3.5를 쓰세요(spacing 1단계 = 4px).' }] },
+    { code: "const c = '-mt-[7px]'", errors: [{ message: '-mt-[7px]: 하드코딩된 간격입니다. 대신 -mt-2를 쓰세요(spacing 1단계 = 4px).' }] },
+    { code: "const c = 'rounded-[14px]'", errors: [{ message: 'rounded-[14px]: 하드코딩된 radius입니다. 대신 rounded-xl를 쓰세요(radius 토큰 --radius-xl).' }] },
   ],
 })
 
 tester.run('no-color-literal', rule('no-color-literal'), {
   valid: ["const c = 'text-foreground'", "const id = '#root'"],
   invalid: [
-    { code: "const fg = '#223348'", errors: [{ message: '#223348: 색은 src/ui.css에서만 정의합니다. 대신 text-foreground, bg-foreground 같은 클래스를 쓰세요(토큰 --foreground).' }] },
+    { code: "const fg = '#020618'", errors: [{ message: '#020618: 색은 src/ui.css에서만 정의합니다. 대신 text-foreground, bg-foreground 같은 클래스를 쓰세요(토큰 --foreground).' }] },
     { code: "const c = 'shadow-[12px_0_40px_#152c4422]'", errors: [{ message: /^#152c4422: 색은 src\/ui.css에서만 정의합니다/ }] },
     { code: "const c = 'rgb(54, 94, 145)'", errors: [{ message: /^rgb\(54, 94, 145\): 색은 src\/ui.css에서만 정의합니다/ }] },
   ],

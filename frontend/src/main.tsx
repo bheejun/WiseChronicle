@@ -5,6 +5,7 @@ import App from './App'
 import Auth from './Auth'
 import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css'
 import './ui.css'
+import './lib/theme'
 
 const client = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } })
 ReactDOM.createRoot(document.getElementById('root')!).render(

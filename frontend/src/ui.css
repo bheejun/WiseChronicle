@@ -1,54 +1,106 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:is(.dark *));
+
 :root {
-  --radius: 0.5rem;
-  --background: #f5f7fa;
-  --foreground: #223348;
+  --radius: 0.625rem;
+  --background: #ffffff;
+  --foreground: #020618;
   --card: #ffffff;
-  --card-foreground: #223348;
+  --card-foreground: #020618;
   --popover: #ffffff;
-  --popover-foreground: #223348;
+  --popover-foreground: #020618;
   --primary: #365e91;
-  --primary-hover: #294f80;
-  --primary-foreground: #ffffff;
-  --secondary: #edf2f8;
-  --secondary-foreground: #576a80;
-  --muted: #f3f6fa;
-  --muted-foreground: #7b8da3;
-  --accent: #f2f7fd;
-  --accent-foreground: #365e91;
-  --destructive: #a96655;
-  --destructive-surface: #fff2ee;
-  --border: #e0e7ef;
-  --input: #dce4ee;
-  --ring: #749bff;
-  --info: #4c709b;
-  --info-surface: #ebf2fa;
-  --success: #398267;
-  --success-surface: #e6f4ee;
-  --warning: #9a7b45;
-  --warning-surface: #fbf5e9;
-  --neutral: #798493;
-  --neutral-surface: #edf0f4;
-  --sidebar: #172c45;
-  --sidebar-foreground: #c0cbd8;
-  --sidebar-primary: #9cbcff;
-  --sidebar-accent: #355578;
-  --sidebar-accent-foreground: #ffffff;
-  --sidebar-border: #31455d;
-  --sidebar-surface: #20354f;
-  --sidebar-label: #7b92af;
-  --sidebar-muted-foreground: #9caec3;
-  --sidebar-input-foreground: #e6edf7;
-  --sidebar-avatar: #536d98;
-  --border-strong: #cbd8e8;
-  --icon: #7493b6;
-  --icon-muted: #8eabc8;
-  --node-database: #518a87;
-  --node-database-surface: #f0f8f6;
-  --node-vcs: #9c7ea9;
-  --node-vcs-surface: #f9f4fb;
-  --overlay: #13263e66;
+  --primary-foreground: #f8fafc;
+  --secondary: #f1f5f9;
+  --secondary-foreground: #0f172b;
+  --muted: #f1f5f9;
+  --muted-foreground: #62748e;
+  --accent: #f1f5f9;
+  --accent-foreground: #0f172b;
+  --destructive: #d40c18;
+  --destructive-surface: #fef2f2;
+  --border: #e2e8f0;
+  --input: #e2e8f0;
+  --ring: #7aa2d7;
+  --chart-1: #f54900;
+  --chart-2: #009689;
+  --chart-3: #104e64;
+  --chart-4: #ffb900;
+  --chart-5: #fe9a00;
+  --info: #1447e6;
+  --info-surface: #eff6ff;
+  --success: #007a55;
+  --success-surface: #ecfdf5;
+  --warning: #bb4d00;
+  --warning-surface: #fffbeb;
+  --neutral: #45556c;
+  --neutral-surface: #f1f5f9;
+  --sidebar: #f8fafc;
+  --sidebar-foreground: #020618;
+  --sidebar-primary: #365e91;
+  --sidebar-primary-foreground: #f8fafc;
+  --sidebar-accent: #f1f5f9;
+  --sidebar-accent-foreground: #0f172b;
+  --sidebar-border: #e2e8f0;
+  --sidebar-ring: #7aa2d7;
+  /* Legacy names still used by App.tsx; the app shell PR replaces them and deletes these. */
+  --sidebar-surface: var(--sidebar-accent);
+  --sidebar-label: var(--muted-foreground);
+  --sidebar-muted-foreground: var(--muted-foreground);
+  --sidebar-input-foreground: var(--sidebar-foreground);
+  --sidebar-avatar: var(--sidebar-primary);
+  --border-strong: var(--input);
+  --icon: var(--muted-foreground);
+  --icon-muted: var(--muted-foreground);
+  --node-database: var(--success);
+  --node-database-surface: var(--success-surface);
+  --node-vcs: var(--info);
+  --node-vcs-surface: var(--info-surface);
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #020618;
+  --foreground: #f8fafc;
+  --card: #0f172b;
+  --card-foreground: #f8fafc;
+  --popover: #0f172b;
+  --popover-foreground: #f8fafc;
+  --primary: #80aee9;
+  --primary-foreground: #0f172b;
+  --secondary: #1d293d;
+  --secondary-foreground: #f8fafc;
+  --muted: #1d293d;
+  --muted-foreground: #90a1b9;
+  --accent: #1d293d;
+  --accent-foreground: #f8fafc;
+  --destructive: #ff6467;
+  --destructive-surface: #460809;
+  --border: #ffffff1a;
+  --input: #ffffff26;
+  --ring: #4d74a6;
+  --chart-1: #1447e6;
+  --chart-2: #00bc7d;
+  --chart-3: #fe9a00;
+  --chart-4: #ad46ff;
+  --chart-5: #ff2056;
+  --info: #51a2ff;
+  --info-surface: #162456;
+  --success: #00d492;
+  --success-surface: #002c22;
+  --warning: #ffb900;
+  --warning-surface: #461901;
+  --neutral: #cad5e2;
+  --neutral-surface: #1d293d;
+  --sidebar: #0f172b;
+  --sidebar-foreground: #f8fafc;
+  --sidebar-primary: #80aee9;
+  --sidebar-primary-foreground: #0f172b;
+  --sidebar-accent: #1d293d;
+  --sidebar-accent-foreground: #f8fafc;
+  --sidebar-border: #ffffff1a;
+  --sidebar-ring: #4d74a6;
 }
 
 @theme {
@@ -62,7 +114,7 @@
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 2px);
+  --radius-xl: calc(var(--radius) + 4px);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -70,7 +122,6 @@
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
-  --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
@@ -83,6 +134,11 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
   --color-info: var(--info);
   --color-info-surface: var(--info-surface);
   --color-success: var(--success);
@@ -94,9 +150,11 @@
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
   --color-sidebar-accent: var(--sidebar-accent);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-surface: var(--sidebar-surface);
   --color-sidebar-label: var(--sidebar-label);
   --color-sidebar-muted-foreground: var(--sidebar-muted-foreground);
@@ -109,14 +167,11 @@
   --color-node-database-surface: var(--node-database-surface);
   --color-node-vcs: var(--node-vcs);
   --color-node-vcs-surface: var(--node-vcs-surface);
-  --color-overlay: var(--overlay);
 }
 
 @layer base {
-  * { @apply border-border; }
-  /* Every screen was sized against a 14px rem and a `normal` line height. Without this the root is the browser's 16px and preflight's 1.5. */
-  html { font-size: 14px; line-height: normal; }
-  body { @apply bg-background font-sans text-foreground; }
+  * { @apply border-border outline-ring/50; }
+  body { @apply bg-background font-sans text-sm text-foreground; }
   button:not(:disabled), [role='button']:not(:disabled) { cursor: pointer; }
   /* Native inputs and selects show their value in this color instead of inheriting a muted label color. */
   input, select { @apply text-secondary-foreground; }

@@ -2,10 +2,10 @@ import { readFileSync } from 'node:fs'
 
 const themeFile = new URL('../src/ui.css', import.meta.url)
 
-// html is pinned to 14px in ui.css, so one Tailwind spacing step is 0.25rem = 3.5px.
-const ROOT_PX = 14
+// The root is the browser's 16px, so one Tailwind spacing step is 0.25rem = 4px. Radius follows --radius: 0.625rem in ui.css.
+const ROOT_PX = 16
 const SPACING_STEP_PX = ROOT_PX / 4
-const RADIUS_TOKENS = { sm: 3, md: 5, lg: 7, xl: 9, '2xl': 14, '3xl': 21 }
+const RADIUS_TOKENS = { sm: 6, md: 8, lg: 10, xl: 14, '2xl': 16, '3xl': 24 }
 
 const REPLACEMENTS = {
   button: '@/components/ui/button의 Button',
@@ -34,8 +34,9 @@ const LENGTH_VALUE = /^(-?)([\d.]+)(px|rem|em)$/
 
 function loadThemeColors() {
   const css = readFileSync(themeFile, 'utf8')
-  const root = css.slice(css.indexOf(':root'), css.indexOf('}', css.indexOf(':root')))
-  return [...root.matchAll(/--([\w-]+):\s*(#[0-9a-fA-F]{3,8})\s*;/g)].map(([, name, hex]) => ({ name, rgb: toRgb(hex) }))
+  const themes = [...css.matchAll(/^(?::root|\.dark)\s*\{([^}]*)\}/gm)].map(([, body]) => body).join('\n')
+  // Opaque values only: a translucent token such as the dark --border (#ffffff1a) would otherwise match plain white.
+  return [...themes.matchAll(/--([\w-]+):\s*(#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3}))\s*;/g)].map(([, name, hex]) => ({ name, rgb: toRgb(hex) }))
 }
 let themeColors
 const theme = () => (themeColors ??= loadThemeColors())
@@ -46,7 +47,7 @@ function toRgb(hex) {
   return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16))
 }
 
-const ADD_TOKEN = '같은 색이 꼭 필요하면 src/ui.css의 :root와 @theme inline에 토큰을 추가하세요.'
+const ADD_TOKEN = '같은 색이 꼭 필요하면 src/ui.css의 :root·.dark와 @theme inline에 토큰을 추가하세요.'
 function suggestColor(value, prefix) {
   const use = name => (prefix ? `${prefix}-${name}` : `text-${name}, bg-${name} 같은 클래스`)
   if (!value.startsWith('#')) return `ui.css 토큰을 쓰세요(예: ${use('primary')}). ${ADD_TOKEN}`
