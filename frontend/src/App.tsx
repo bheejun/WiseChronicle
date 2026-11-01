@@ -1,19 +1,24 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Activity, ArrowUpRight, Check, ChevronRight, Clock3, Database, FileText, GitBranch, Layers3, Plus, RefreshCw, Upload, X, Menu, AlertCircle, Link2 } from 'lucide-react'
+import { Activity, ArrowUpRight, Check, ChevronRight, Clock3, Database, FileText, GitBranch, Layers3, Plus, RefreshCw, Upload, X, AlertCircle } from 'lucide-react'
 import { api, command } from './api'
 import MappingWorkbench from './MappingWorkbench'
 import EntityWorkbench from './EntityWorkbench'
-import { useAuth, usePermission, roleNames } from './Auth'
+import { useAuth, usePermission } from './Auth'
 import AccessSettings from './AccessSettings'
+import AppSidebar, { tabs } from './AppSidebar'
+import type { Tab } from './AppSidebar'
 import { cn } from '@/lib/utils'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
+import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { Separator } from '@/components/ui/separator'
+import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { rowButton } from '@/lib/row-button'
 
@@ -27,7 +32,15 @@ type Event = {
   provenance: { quality_flags: string[] }; project_revision?: number
 }
 type Page = { snapshot_id: string; items: Event[]; next_cursor: string }
-type Tab = 'timeline' | 'sources' | 'journal' | 'mappings' | 'entities'
+const headings: Record<Tab, { title: string; description: string }> = {
+  timeline: { title: '흩어진 기록, 하나의 흐름.', description: '여러 원천의 기록을 시간순으로 탐색하고 원본 근거를 확인하세요.' },
+  sources: { title: '데이터가 시작되는 곳.', description: '원천을 연결하고 보유한 이력을 가져오세요.' },
+  mappings: { title: '연결에는 근거가 필요합니다.', description: 'DB와 로그의 식별자를 연결하고 원본을 확인해 승인하세요.' },
+  entities: { title: '하나의 대상, 연결된 기록.', description: '승인된 연결로 이력을 모으고 근거를 남겨 라벨링하세요.' },
+  journal: { title: '판단에도 이력이 있습니다.', description: '프로젝트 설정과 수집·연결·라벨 판단의 변경을 확인하세요.' },
+}
+// SidebarProvider writes this cookie on every toggle; reading it back keeps the collapse state across reloads.
+const sidebarOpen = () => !document.cookie.split('; ').includes('sidebar_state=false')
 const label: Record<string, string> = { LOG_FILE: '로그 파일', CSV: 'CSV', POSTGRESQL: 'PostgreSQL', GIT: 'Git', PLATFORM: '플랫폼' }
 const kind: Record<string, string> = { LOG_ENTRY: '로그', STATE_SNAPSHOT: '관측 상태', TIME_MARKER: '시각 정보', VCS_COMMIT: '커밋', PLATFORM_EVENT: '플랫폼 이벤트' }
 const jobLabel: Record<string, string> = { PENDING: '대기', RUNNING: '수집 중', COMPLETED: '수집 완료', FAILED: '실패' }
@@ -36,11 +49,6 @@ const nodeTones: Record<string, string> = { POSTGRESQL: 'border-input bg-node-da
 const stamp = (date?: string) => date ? new Date(date).toLocaleString('ko-KR', { year: '2-digit', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) : '시각 미상'
 function SourceIcon({ type, size = 18 }: { type: string; size?: number }) { return type === 'POSTGRESQL' ? <Database size={size} /> : type === 'GIT' ? <GitBranch size={size} /> : <FileText size={size} /> }
 
-const focusRing = 'outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50'
-const selectInBox = 'h-auto appearance-auto rounded-none border-0 px-3 py-2.5 text-[12px] text-sidebar-input-foreground shadow-none transition-none focus-visible:border-transparent dark:bg-transparent dark:hover:bg-transparent [&~svg]:hidden'
-const sidebarOption = 'bg-sidebar-surface text-sidebar-input-foreground'
-const navItem = "flex items-center gap-3 rounded-lg p-3.5 text-left text-[13px] text-sidebar-foreground transition-colors hover:bg-sidebar-surface hover:text-sidebar-foreground dark:hover:bg-sidebar-surface [&_svg:not([class*='size-'])]:size-[18px]"
-const navItemActive = 'bg-sidebar-accent text-sidebar-accent-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground dark:hover:bg-sidebar-accent'
 const newSourceTile = "flex min-h-[220px] flex-col items-center justify-center gap-4.5 rounded-xl border border-dashed border-border-strong bg-muted text-center text-muted-foreground transition-colors hover:bg-muted hover:text-muted-foreground focus-visible:border-border-strong dark:hover:bg-muted [&_svg:not([class*='size-'])]:size-[24px]"
 const panel = 'mb-6.5 overflow-hidden rounded-xl border bg-card'
 const toolbar = 'flex min-h-[81px] items-center justify-between gap-4.5 border-b px-6.5 py-5.5 max-[1150px]:flex-wrap max-[700px]:p-5'
@@ -58,15 +66,14 @@ const KindBadge = ({ children }: { children: React.ReactNode }) =>
 export default function App() {
   const client = useQueryClient()
   const [project, setProject] = useState('')
-  const { user, logout } = useAuth()
-  const { admin, role } = usePermission(project)
+  const { logout } = useAuth()
+  const { admin } = usePermission(project)
   const [accessOpen, setAccessOpen] = useState(false)
   const [tab, setTab] = useState<Tab>('timeline')
   const [entitySelection, setEntitySelection] = useState('')
   const [filter, setFilter] = useState('')
   const [selected, setSelected] = useState<Event | null>(null)
   const [dialog, setDialog] = useState<'project' | 'source' | 'upload' | null>(null)
-  const [mobileNav, setMobileNav] = useState(false)
   const [notice, setNotice] = useState('')
   const projects = useQuery({ queryKey: ['projects'], queryFn: () => api<Project[]>('/projects') })
   useEffect(() => { if (!project && projects.data?.length) setProject(projects.data[0].project_id) }, [project, projects.data])
@@ -102,27 +109,35 @@ export default function App() {
   const events = timeline.data?.pages.flatMap(page => page.items) || []
   const running = jobs.data?.filter(j => ['PENDING', 'RUNNING'].includes(j.status)).length || 0
   const error = projects.error || sources.error || stats.error || timeline.error
-  return <div className="flex min-h-screen">
-    <aside className={cn('fixed inset-y-0 left-0 z-20 flex w-sidebar flex-col border-r border-sidebar-border bg-sidebar px-5.5 pt-8.5 pb-5 text-sidebar-foreground max-[1150px]:w-sidebar-compact max-[1150px]:px-4.5 max-[1150px]:py-7 max-[700px]:w-sidebar max-[700px]:-translate-x-full max-[700px]:shadow-[12px_0_40px] max-[700px]:shadow-black/13 max-[700px]:transition-transform max-[700px]:duration-200', mobileNav && 'max-[700px]:translate-x-0')}>
-      <a className={cn('flex items-center gap-3 rounded-sm text-[18px] font-bold tracking-[-0.7px] text-sidebar-foreground max-[1150px]:text-[16px]', focusRing)} href="/" aria-label="WiseChronicle 홈"><span className="flex text-sidebar-primary"><Layers3 size={22} /></span><span>Wise<span className="font-normal">Chronicle</span><small className="mt-1.5 block text-[8px] font-medium tracking-[1.5px] text-sidebar-muted-foreground">DATA HISTORY WORKSPACE</small></span></a>
-      <div className="mx-2.5 mt-13.5 mb-3.5 text-[10px] tracking-[1.7px] text-sidebar-label">WORKSPACE</div>
-      <div className="flex items-center gap-2.5 rounded-lg border border-sidebar-border bg-sidebar-surface px-2.5 py-3 *:data-[slot=native-select-wrapper]:min-w-0 *:data-[slot=native-select-wrapper]:flex-1"><span className="grid h-[27px] min-w-[27px] place-items-center rounded-md bg-sidebar-avatar text-sidebar-primary-foreground">{current?.name.slice(0, 1) || 'W'}</span><NativeSelect aria-label="프로젝트 선택" className={selectInBox} value={project} onChange={e => setProject(e.target.value)}><NativeSelectOption className={sidebarOption} value="">프로젝트 선택</NativeSelectOption>{projects.data?.map(p => <NativeSelectOption className={sidebarOption} key={p.project_id} value={p.project_id}>{p.name}</NativeSelectOption>)}</NativeSelect></div>
-      <Button variant="ghost" size={null} className={cn(rowButton, 'flex items-center gap-2 px-2.5 py-3.5 text-[11px] text-sidebar-muted-foreground hover:text-sidebar-muted-foreground')} onClick={() => setDialog('project')}><Plus size={14} /> 프로젝트 만들기</Button>
-      <nav className="mt-8 grid gap-1.5">{([{ id: 'timeline', title: '이력 타임라인', icon: <Activity size={18} /> }, { id: 'sources', title: '데이터 원천', icon: <Database size={18} /> }, { id: 'mappings', title: '대상 매핑', icon: <Link2 size={18} /> }, { id: 'entities', title: '대상 타임라인 · 라벨', icon: <Layers3 size={18} /> }, { id: 'journal', title: '플랫폼 저널', icon: <Clock3 size={18} /> }] as const).map(item => <Button key={item.id} variant="ghost" size={null} className={cn(rowButton, navItem, tab === item.id && navItemActive)} onClick={() => { setTab(item.id); setMobileNav(false); setSelected(null) }}>{item.icon}{item.title}{item.id === 'sources' && <span className="ml-auto rounded-md bg-sidebar-surface px-1.5 py-0.5 text-[10px]">{sources.data?.length || 0}</span>}</Button>)}</nav>
-      <div className="mx-2.5 mt-auto mb-8.5 pt-9 text-[11px] text-sidebar-foreground"><Dot />기록에서 맥락으로<p className="mt-3 text-[11px] leading-[1.9] text-sidebar-label">원본의 흔적을 연결하고<br />판단의 과정을 남깁니다.</p></div>
-      <div className="flex items-center gap-2.5 border-t border-sidebar-border pt-5.5 text-[10px]"><span className="grid size-9 place-items-center rounded-full bg-sidebar-border text-[10px] font-semibold text-sidebar-foreground">WC</span><div>{user.displayName}<small className="mt-1.5 block text-sidebar-label">{roleNames[role] || '프로젝트를 선택하세요'}</small></div></div>
-    </aside>
-    <div className="ml-sidebar w-[calc(100%-var(--spacing-sidebar))] min-w-0 max-[1150px]:ml-sidebar-compact max-[1150px]:w-[calc(100%-var(--spacing-sidebar-compact))] max-[700px]:ml-0 max-[700px]:w-full">
-      <header className="flex h-[65px] items-center gap-4 border-b bg-card px-11 text-[11px] text-muted-foreground max-[1150px]:px-6.5 max-[700px]:h-[57px] max-[700px]:gap-2.5 max-[700px]:px-5 max-[600px]:h-auto max-[600px]:min-h-[64px] max-[600px]:flex-wrap max-[600px]:py-3"><Button variant="ghost" size="icon-sm" className="hidden text-muted-foreground max-[700px]:inline-flex" aria-label="메뉴 열기" onClick={() => setMobileNav(!mobileNav)}><Menu className="size-5.5" /></Button><span>워크스페이스</span><ChevronRight size={14} /><strong className="font-medium text-secondary-foreground">{current?.name || '시작하기'}</strong><span className="ml-auto flex flex-wrap items-center gap-2.5 max-[600px]:gap-1"><span className="max-[600px]:hidden">{user.displayName}</span><Button variant="outline" onClick={() => setAccessOpen(true)}>계정·권한</Button><Button variant="ghost" size="sm" className="text-primary" onClick={() => void logout().catch(e => setNotice(e.message))}>로그아웃</Button></span></header>
-      <main className="mx-auto max-w-[1600px] px-11 pt-10.5 pb-5 min-[1500px]:pt-13 max-[1150px]:px-6.5 max-[1150px]:py-7.5 max-[700px]:px-4.5 max-[700px]:py-7">
-        <div><div className="mb-3.5 text-[9px] font-bold tracking-[2px] text-muted-foreground max-[700px]:text-[8px]">YOUR DATA, IN CONTEXT</div><div className="flex items-center justify-between gap-5.5 max-[1150px]:flex-col max-[1150px]:items-start max-[1150px]:gap-5"><div><h1 className="text-[27px] leading-[1.5] font-semibold tracking-[-1.3px] max-[700px]:text-[23px]">{tab === 'timeline' ? '흩어진 기록, 하나의 흐름.' : tab === 'sources' ? '데이터가 시작되는 곳.' : tab === 'mappings' ? '연결에는 근거가 필요합니다.' : tab === 'entities' ? '하나의 대상, 연결된 기록.' : '판단에도 이력이 있습니다.'}</h1><p className="mt-2.5 text-[12px] leading-[1.8] text-muted-foreground max-[700px]:text-[11px]">{tab === 'timeline' ? '여러 원천의 기록을 시간순으로 탐색하고 원본 근거를 확인하세요.' : tab === 'sources' ? '원천을 연결하고 보유한 이력을 가져오세요.' : tab === 'mappings' ? 'DB와 로그의 식별자를 연결하고 원본을 확인해 승인하세요.' : tab === 'entities' ? '승인된 연결로 이력을 모으고 근거를 남겨 라벨링하세요.' : '프로젝트 설정과 수집·연결·라벨 판단의 변경을 확인하세요.'}</p></div><div className="flex shrink-0 gap-2.5 max-[700px]:w-full max-[700px]:justify-end"><Button variant="outline" onClick={refresh}><RefreshCw />새로고침</Button><Button disabled={!!project && !admin} onClick={() => setDialog(project ? 'source' : 'project')}><Plus />{project ? '원천 연결' : '프로젝트 만들기'}</Button></div></div></div>
+  return <SidebarProvider defaultOpen={sidebarOpen()}>
+    <AppSidebar projects={projects.data || []} project={project} selectProject={setProject} createProject={() => setDialog('project')}
+      tab={tab} selectTab={id => { setTab(id); setSelected(null) }} sourceCount={sources.data?.length || 0}
+      openAccess={() => setAccessOpen(true)} logout={() => void logout().catch(e => setNotice(e.message))} />
+    <SidebarInset className="min-w-0">
+      <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background px-4">
+        <SidebarTrigger className="-ml-1" aria-label="메뉴 열기" />
+        <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
+        <Breadcrumb aria-label="현재 위치" className="min-w-0">
+          <BreadcrumbList className="flex-nowrap">
+            <BreadcrumbItem className="hidden md:inline-flex">워크스페이스</BreadcrumbItem>
+            <BreadcrumbSeparator className="hidden md:block" />
+            {project ? <>
+              <BreadcrumbItem className="min-w-0"><span className="truncate">{current?.name}</span></BreadcrumbItem>
+              <BreadcrumbSeparator />
+              <BreadcrumbItem className="min-w-0"><BreadcrumbPage className="truncate">{tabs.find(t => t.id === tab)!.title}</BreadcrumbPage></BreadcrumbItem>
+            </> : <BreadcrumbItem><BreadcrumbPage>시작하기</BreadcrumbPage></BreadcrumbItem>}
+          </BreadcrumbList>
+        </Breadcrumb>
+      </header>
+      <div className="mx-auto w-full max-w-400 p-4 md:p-6 lg:p-8">
+        <div><div className="mb-2 text-xs font-semibold tracking-widest text-muted-foreground">YOUR DATA, IN CONTEXT</div><div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between"><div><h1 className="text-2xl font-semibold tracking-tight md:text-3xl">{headings[tab].title}</h1><p className="mt-1 text-sm text-muted-foreground">{headings[tab].description}</p></div><div className="flex shrink-0 gap-2"><Button variant="outline" onClick={refresh}><RefreshCw />새로고침</Button><Button disabled={!!project && !admin} onClick={() => setDialog(project ? 'source' : 'project')}><Plus />{project ? '원천 연결' : '프로젝트 만들기'}</Button></div></div></div>
         {notice && <div className="mt-5 flex items-center justify-between gap-2.5 rounded-md border border-info/20 bg-info-surface px-4.5 py-3.5 text-[11px] leading-[1.7] text-info" role="status">{notice}<Button variant="ghost" size="icon-sm" onClick={() => setNotice('')} aria-label="알림 닫기"><X /></Button></div>}
         {error && <Alert variant="destructive" className="mt-5 border-destructive/20 bg-destructive-surface px-4.5 py-3.5"><AlertCircle /><AlertDescription className="text-[11px] leading-[1.7] text-destructive">{error.message}. 로컬 서비스가 실행 중인지 확인해 주세요.</AlertDescription></Alert>}
-        <section className="my-7.5 grid grid-cols-4 gap-4.5 min-[1500px]:mt-9.5 max-[1150px]:gap-3 max-[700px]:my-6.5 max-[700px]:grid-cols-2" aria-label="수집 현황">
-          <Stat title="연결된 원천" value={sources.data?.length || 0} description="서로 다른 데이터의 시작점" icon={<Database size={18} />} />
-          <Stat title="구성된 이력" value={stats.data?.records || 0} description="원본 근거를 가진 시계열 기록" icon={<Activity size={18} />} />
-          <Stat title="진행 중인 수집" value={running} description="대기 및 실행 중인 작업" icon={<RefreshCw size={18} />} />
-          <Stat title="확인이 필요한 기록" value={stats.data?.quarantined || 0} description="파싱 또는 무결성 검사 실패" icon={<AlertCircle size={18} />} />
+        <section className="my-6 grid grid-cols-2 gap-4 lg:grid-cols-4" aria-label="수집 현황">
+          <Stat title="연결된 원천" value={sources.data?.length || 0} description="서로 다른 데이터의 시작점" icon={<Database />} />
+          <Stat title="구성된 이력" value={stats.data?.records || 0} description="원본 근거를 가진 시계열 기록" icon={<Activity />} />
+          <Stat title="진행 중인 수집" value={running} description="대기 및 실행 중인 작업" icon={<RefreshCw />} />
+          <Stat title="확인이 필요한 기록" value={stats.data?.quarantined || 0} description="파싱 또는 무결성 검사 실패" icon={<AlertCircle />} />
         </section>
         {!project && <section className="rounded-xl border bg-card px-5.5 py-17 text-center max-[700px]:py-13"><div className="mx-auto mb-7 grid size-[70px] place-items-center rounded-3xl bg-accent text-icon"><Layers3 size={32} /></div><h2 className="text-[19px] font-semibold tracking-[-0.5px]">첫 번째 데이터 흐름을 만들어보세요</h2><p className="mt-5 mb-7 text-[12px] leading-[2] text-muted-foreground">프로젝트를 만들고 DB, 로그 파일, Git 이력을 연결하면<br />이곳에 데이터의 타임라인이 구성됩니다.</p><Button onClick={() => setDialog('project')}>프로젝트 만들기 <ArrowUpRight /></Button></section>}
         {project && tab === 'timeline' && <section className={panel}>
@@ -141,15 +156,15 @@ export default function App() {
         {project && tab === 'journal' && <section className={panel}><div className={toolbar}><h2 className={sectionTitle}>플랫폼 이벤트</h2><span className={caption}>서비스별 저널 · 표시 시각 순서</span></div><div>{journal.isLoading ? <div className={empty}>저널을 불러오는 중…</div> : journal.data?.map(event => <details key={event.record_id} className="border-b px-5.5"><summary className="flex cursor-pointer list-none items-center gap-3.5 py-5.5 text-[11px] max-[700px]:flex-wrap max-[700px]:gap-2.5"><span className="grid size-[30px] place-items-center rounded-full border text-icon-muted"><Clock3 size={16} /></span><strong className="font-medium">{event.event_type}</strong><span className="inline-block text-[9px] text-muted-foreground max-[700px]:text-[8px]">{event.source.id} · #{event.project_revision}</span><time className="ml-auto text-[10px] text-muted-foreground/75 max-[700px]:-mt-0.5 max-[700px]:w-full max-[700px]:pl-11">{stamp(event.recorded_at)}</time></summary><pre className={cn(pre, 'mb-5.5 max-h-[500px]')}>{JSON.stringify(event, null, 2)}</pre></details>)}{journal.data?.length === 0 && <div className={empty}>기록된 플랫폼 이벤트가 없습니다.</div>}</div></section>}
         {project && tab === 'mappings' && <MappingWorkbench key={project} project={project} sources={sources.data || []} openEntity={id => { setEntitySelection(id); setTab('entities') }} />}
         {project && tab === 'entities' && <EntityWorkbench key={project} project={project} sources={sources.data || []} initialEntity={entitySelection} />}
-        <footer className="flex justify-between pt-5.5 pb-2.5 text-[10px] tracking-[0.2px] text-muted-foreground/75 max-[700px]:text-[9px]">WiseChronicle <span className="text-[9px] max-[700px]:text-[8px]">모든 해석은 근거에서 시작됩니다.</span></footer>
-      </main>
-    </div>
+        <footer className="flex flex-wrap justify-between gap-x-4 gap-y-1 pt-6 text-xs text-muted-foreground">WiseChronicle <span>모든 해석은 근거에서 시작됩니다.</span></footer>
+      </div>
+    </SidebarInset>
     {accessOpen && <AccessSettings project={project} close={() => setAccessOpen(false)} />}
     {dialog && <FormDialog type={dialog} base={base} sources={sources.data || []} close={() => setDialog(null)} done={(message, id) => { setNotice(message); setDialog(null); if (id) setProject(id); void client.invalidateQueries() }} />}
-  </div>
+  </SidebarProvider>
 }
 function Stat({ title, value, description, icon }: { title: string; value: number; description: string; icon: React.ReactNode }) {
-  return <article className="rounded-xl border bg-card p-5.5 max-[1150px]:px-3.5 max-[1150px]:py-4.5 max-[700px]:p-4.5"><div className="flex items-center justify-between gap-1.5 text-[11px] text-muted-foreground">{title}<span className="text-icon-muted">{icon}</span></div><strong className="mt-3.5 mb-2 block text-[30px] font-semibold tracking-[-1px] text-foreground max-[700px]:my-2.5 max-[700px]:text-[27px]">{value.toLocaleString()}<small className="ml-2 text-[11px] font-normal text-muted-foreground">개</small></strong><p className="text-[10px] text-muted-foreground/75 max-[1150px]:text-[9px] max-[1150px]:leading-[1.7]">{description}</p></article>
+  return <article className="rounded-xl border bg-card p-4 md:p-6"><div className="flex items-center justify-between gap-2 text-sm text-muted-foreground [&_svg]:size-4 [&_svg]:shrink-0">{title}{icon}</div><strong className="mt-2 mb-1 block text-2xl font-semibold tracking-tight text-foreground tabular-nums md:text-3xl">{value.toLocaleString()}<small className="ml-1 text-sm font-normal text-muted-foreground">개</small></strong><p className="text-xs text-muted-foreground">{description}</p></article>
 }
 function Detail({ event, evidence, close }: { event: Event; evidence?: Record<string, unknown>; close: () => void }) {
   return <aside className="max-h-[800px] min-w-0 overflow-auto border-l bg-muted/40 p-5.5 max-[1150px]:border-t max-[1150px]:border-l-0 max-[700px]:max-h-none"><div className="mb-5.5 flex items-center justify-between"><strong className="text-[12px]">기록 상세</strong><Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="상세 닫기" onClick={close}><X className="size-5" /></Button></div><KindBadge>{kind[event.kind]}</KindBadge><h3 className="mt-3.5 mb-5.5 text-[14px] leading-[1.7] font-bold wrap-anywhere">{event.event_type}</h3><dl className="my-3 grid grid-cols-[1fr_1.2fr] gap-3 text-[10px] [&_dd]:break-all [&_dd]:text-secondary-foreground [&_dt]:text-muted-foreground/75"><dt>원천 시각</dt><dd>{stamp(event.time.at || event.time.from)}</dd><dt>시간 의미</dt><dd>{event.time.basis}</dd><dt>관측 시각</dt><dd>{stamp(event.observed_at)}</dd><dt>플랫폼 기록 시각</dt><dd>{stamp(event.recorded_at)}</dd></dl><h4 className={detailHeading}>관측한 내용</h4><pre className={pre}>{JSON.stringify(event.payload, null, 2)}</pre><h4 className={detailHeading}>데이터 품질</h4>{event.provenance.quality_flags.map(flag => <span key={flag} className="mb-2 block text-[9px] wrap-anywhere text-warning">{flag}</span>)}<h4 className={detailHeading}>원본 근거</h4><pre className={pre}>{evidence ? JSON.stringify(evidence, null, 2) : '원본을 확인하고 있습니다…'}</pre></aside>

@@ -180,7 +180,7 @@ function Sidebar({
           side={side}
         >
           <SheetHeader className="sr-only">
-            <SheetTitle>주 메뉴</SheetTitle>
+            <SheetTitle>메뉴</SheetTitle>
             <SheetDescription>프로젝트와 작업 화면을 고릅니다.</SheetDescription>
           </SheetHeader>
           <div className="flex h-full w-full flex-col">{children}</div>
