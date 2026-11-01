@@ -1,11 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRight, Check, CircleAlert, Database, FileText, Link2, Plus, TriangleAlert, X } from 'lucide-react'
+import { ArrowRight, Check, ChevronRight, CircleAlert, Database, FileText, Link2, Plus, Search, TriangleAlert, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, command } from './api'
 import { usePermission } from './Auth'
-import { cn } from '@/lib/utils'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -14,10 +13,10 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { ScrollArea } from '@/components/ui/scroll-area'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { rowButton } from '@/lib/row-button'
 
 type Source = { source_id: string; name: string; type: string }
 type RecordData = {
@@ -174,22 +173,23 @@ function ProposalForm({ project, sources, done }: { project: string; sources: So
   })
   const dbSources = sources.filter(s => s.type === 'POSTGRESQL')
   const logSources = sources.filter(s => ['LOG_FILE', 'CSV'].includes(s.type))
-  return <div className="grid gap-4 border-b p-4 sm:p-5">
-    <p className="rounded-md bg-muted p-3 text-xs leading-loose text-muted-foreground">같은 업무 대상을 가리키는 식별자 두 개를 선택하세요. 문자열이 같아도 연결 근거를 확인해야 합니다.</p>
-    <div className="grid gap-4 xl:grid-cols-2">
+  return <div className="grid gap-6 border-b bg-muted/40 p-4 sm:p-6">
+    <p className="text-sm text-muted-foreground">같은 업무 대상을 가리키는 식별자 두 개를 선택하세요. 문자열이 같아도 연결 근거를 확인해야 합니다.</p>
+    <div className="grid gap-4 lg:grid-cols-2">
       <IdentifierPicker project={project} title="DB 식별자" sources={dbSources} selected={database} choose={setDatabase} />
       <IdentifierPicker project={project} title="로그 식별자" sources={logSources} selected={log} choose={setLog} initialSearch={logSearch} />
     </div>
-    {database && <Button variant="outline" className="h-auto max-w-full justify-self-start text-left wrap-anywhere whitespace-normal" onClick={() => { setLog(undefined); setLogSearch(database.value) }}>로그에서 같은 값 찾기: {database.value}</Button>}
+    {database && <Button variant="secondary" className="h-auto max-w-full justify-self-start py-2 text-left whitespace-normal wrap-anywhere" onClick={() => { setLog(undefined); setLogSearch(database.value) }}><Search />로그에서 같은 값 찾기: {database.value}</Button>}
     {(database || log) && <div className="grid gap-4 xl:grid-cols-2">
       <ProofCard title="DB 관측 근거" selection={database && endpoint(database)} proof={dbProof.data} error={dbProof.error?.message} sources={sources} />
       <ProofCard title="로그 근거" selection={log && endpoint(log)} proof={logProof.data} error={logProof.error?.message} sources={sources} />
     </div>}
-    <form onSubmit={e => { e.preventDefault(); proposal.mutate() }} className="grid gap-2.5">
-      <Label htmlFor="proposal-reason" className="text-xs font-normal text-muted-foreground">이 두 식별자가 같은 대상을 가리키는 근거</Label>
-      <Textarea id="proposal-reason" required maxLength={2000} value={reason} onChange={e => setReason(e.target.value)} placeholder="예: 결제 로그의 order_id는 주문 DB의 id를 그대로 기록합니다." className="min-h-24 bg-card leading-relaxed" />
+    <form onSubmit={e => { e.preventDefault(); proposal.mutate() }} className="grid gap-2">
+      <Label htmlFor="proposal-reason">이 두 식별자가 같은 대상을 가리키는 근거</Label>
+      <Textarea id="proposal-reason" aria-describedby="proposal-reason-help" required maxLength={2000} value={reason} onChange={e => setReason(e.target.value)} placeholder="예: 결제 로그의 order_id는 주문 DB의 id를 그대로 기록합니다." className="min-h-24 bg-card" />
+      <p id="proposal-reason-help" className="text-xs text-muted-foreground">선택한 기록 버전과 근거가 함께 보존됩니다.</p>
       {proposal.error && <ErrorAlert message={proposal.error.message} />}
-      <div className="flex flex-col items-stretch justify-between gap-3 sm:flex-row sm:items-center"><span className="text-[11px] text-muted-foreground">선택한 기록 버전과 근거가 함께 보존됩니다.</span><Button disabled={!dbProof.data || !logProof.data || !reason.trim() || proposal.isPending}>연결 제안 저장</Button></div>
+      <div className="flex justify-end pt-2"><Button disabled={!dbProof.data || !logProof.data || !reason.trim() || proposal.isPending}>연결 제안 저장</Button></div>
     </form>
   </div>
 }
@@ -208,46 +208,75 @@ function IdentifierPicker({ project, title, sources, selected, choose, initialSe
     getNextPageParam: page => page.next_after || undefined,
   })
   function searchSubmit(e: FormEvent) { e.preventDefault(); choose(undefined); setSearch(draft) }
-  return <Card className="min-w-0 gap-3 rounded-lg p-4 shadow-none"><h3 className="text-sm font-semibold">{title}</h3>
-    <label className="grid gap-2 text-xs text-muted-foreground">{title} 원천<NativeSelect className="w-full bg-card" aria-label={title + ' 원천'} value={source} onChange={e => { setSourceId(e.target.value); choose(undefined) }}>
-      {!sources.length && <NativeSelectOption value="">사용 가능한 원천 없음</NativeSelectOption>}{sources.map(s => <NativeSelectOption key={s.source_id} value={s.source_id}>{s.name}</NativeSelectOption>)}</NativeSelect></label>
-    <form className="flex gap-1.5" onSubmit={searchSubmit}><Input aria-label={title + ' 값 검색'} value={draft} onChange={e => setDraft(e.target.value)} placeholder="정확한 식별자 값 (전체는 비워두세요)" maxLength={4096} className="bg-card text-xs md:text-xs" /><Button variant="outline" disabled={!source}>검색</Button></form>
-    {query.error && <ErrorAlert message={query.error.message} />}
-    <div className="grid max-h-72 gap-2 overflow-auto">
-      {query.data?.pages.flatMap(p => p.items).map(row => <Button key={row.sequence} type="button" variant="ghost" size={null}
-        className={cn(rowButton, 'relative grid w-full gap-1 rounded-md border bg-card py-2.5 pr-7 pl-3 text-left hover:bg-accent focus-visible:border-border dark:hover:bg-accent aria-pressed:border-primary/50 aria-pressed:bg-accent aria-pressed:focus-visible:border-primary/50')}
-        aria-pressed={selected?.sequence === row.sequence} onClick={() => choose(row)}>
-        <span className="flex flex-wrap items-baseline justify-between gap-2"><strong className="text-sm font-semibold wrap-anywhere">{row.value}</strong><small className="text-[11px] wrap-anywhere text-muted-foreground">{row.namespace} · {row.field_path}</small></span>
-        <span className="flex flex-wrap items-baseline justify-between gap-2 text-[11px] text-muted-foreground"><small>{row.record.event_type}</small><small>{stamp(row.record.time.at || row.record.time.from)}</small></span>
-        {selected?.sequence === row.sequence && <Check className="absolute top-2.5 right-2 size-4 text-primary" />}
-      </Button>)}
-      {query.isLoading && <Hint>식별자를 불러오는 중…</Hint>}
-      {!query.isLoading && !query.error && !query.data?.pages[0]?.items.length && <Hint>식별자가 없습니다. 원천의 식별자 필드 설정과 수집 상태를 확인하세요.</Hint>}
-    </div>
-    {query.hasNextPage && <LoadMore disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>식별자 더 보기</LoadMore>}
+  const sourceField = useId()
+  return <Card className="min-w-0 gap-4 py-4 shadow-none">
+    <CardHeader className="px-4"><CardTitle><h3>{title}</h3></CardTitle></CardHeader>
+    <CardContent className="grid gap-4 px-4">
+      <div className="grid gap-2 *:data-[slot=native-select-wrapper]:w-full">
+        <Label htmlFor={sourceField}>{title} 원천</Label>
+        <NativeSelect id={sourceField} className="bg-card" value={source} onChange={e => { setSourceId(e.target.value); choose(undefined) }}>
+          {!sources.length && <NativeSelectOption value="">사용 가능한 원천 없음</NativeSelectOption>}{sources.map(s => <NativeSelectOption key={s.source_id} value={s.source_id}>{s.name}</NativeSelectOption>)}</NativeSelect>
+      </div>
+      <form className="flex gap-2" onSubmit={searchSubmit}>
+        <Input aria-label={title + ' 값 검색'} value={draft} onChange={e => setDraft(e.target.value)} placeholder="정확한 식별자 값 (전체는 비워두세요)" maxLength={4096} className="bg-card" />
+        <Button variant="outline" disabled={!source}><Search />검색</Button>
+      </form>
+      {query.error && <ErrorAlert message={query.error.message} />}
+      <div className="-m-1 grid max-h-72 gap-2 overflow-y-auto p-1">
+        {query.data?.pages.flatMap(p => p.items).map(row => <Button key={row.sequence} type="button" variant="outline" size={null}
+          className="relative h-auto w-full flex-col items-stretch gap-1 py-2.5 pr-9 pl-3 text-left font-normal whitespace-normal aria-pressed:border-primary aria-pressed:bg-accent dark:aria-pressed:border-primary dark:aria-pressed:bg-accent"
+          aria-pressed={selected?.sequence === row.sequence} onClick={() => choose(row)}>
+          <span className="flex flex-wrap items-baseline justify-between gap-x-2"><strong className="font-medium wrap-anywhere">{row.value}</strong><span className="text-xs text-muted-foreground wrap-anywhere">{row.namespace} · {row.field_path}</span></span>
+          <span className="flex flex-wrap items-baseline justify-between gap-x-2 text-xs text-muted-foreground tabular-nums"><span>{row.record.event_type}</span><span>{stamp(row.record.time.at || row.record.time.from)}</span></span>
+          {selected?.sequence === row.sequence && <Check className="absolute top-3 right-3 text-primary" />}
+        </Button>)}
+        {query.isLoading && <Hint>식별자를 불러오는 중…</Hint>}
+        {!query.isLoading && !query.error && !query.data?.pages[0]?.items.length && <Hint>식별자가 없습니다. 원천의 식별자 필드 설정과 수집 상태를 확인하세요.</Hint>}
+      </div>
+      {query.hasNextPage && <LoadMore disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>식별자 더 보기</LoadMore>}
+    </CardContent>
   </Card>
 }
 
 function ProofCard({ title, selection, proof, error, sources }: { title: string; selection?: Endpoint; proof?: EvidenceData; error?: string; sources: Source[] }) {
-  return <Card className="min-w-0 gap-0 rounded-lg bg-muted/40 p-4 shadow-none sm:p-5"><h3 className="text-sm font-semibold">{title}</h3>
-    {!selection ? <Hint>식별자를 선택하세요.</Hint> : <>
-      <div className="my-4 grid gap-1.5 text-xs wrap-anywhere"><strong className="text-lg font-semibold text-accent-foreground">{selection.value}</strong><span className="text-muted-foreground">{sources.find(s => s.source_id === selection.sourceId)?.name || selection.sourceId}</span><code className="font-mono text-[11px] text-muted-foreground">{selection.namespace} · {selection.fieldPath}</code></div>
-      {error ? <ErrorAlert message={error} /> : !proof ? <Hint>원본 근거를 확인하고 있습니다…</Hint> : <>
-        <dl className="my-3 grid grid-cols-[1fr_1.2fr] gap-2.5 text-xs [&_dd]:m-0 [&_dd]:break-all [&_dd]:text-secondary-foreground [&_dt]:text-muted-foreground"><dt>시간 의미</dt><dd>{timeLabels[proof.record.time.basis] || proof.record.time.basis}</dd>
-          <dt>기록의 시각</dt><dd>{proof.record.time.shape === 'UNKNOWN' ? '시각 미상' : stamp(proof.record.time.at || proof.record.time.from)}{proof.record.time.to && ' ~ ' + stamp(proof.record.time.to)}</dd>
-          <dt>수집 시각</dt><dd>{stamp(proof.record.observed_at)}</dd></dl>
-        {proof.record.kind === 'STATE_SNAPSHOT' && <Caveat>이 DB 값은 수집 당시의 상태입니다. 이전 변경 이력 전체를 의미하지 않습니다.</Caveat>}
-        {proof.record.provenance.quality_flags.includes('TIME_UNKNOWN') && <Caveat>발생 시각을 확인할 수 없는 기록입니다.</Caveat>}
-        <h4 className="mt-4 mb-2 text-xs font-semibold">관측 내용</h4><Pre value={proof.record.payload} />
-        <details className="group"><summary className="cursor-pointer py-3 text-xs text-accent-foreground">원본과 무결성 확인</summary><p className="flex items-center gap-1.5 text-[11px] text-success"><Check className="size-3.5" />원본 체크섬 확인 완료</p><code className="my-2 block font-mono text-[10px] wrap-anywhere text-muted-foreground">{proof.evidence.checksum}</code><Pre value={proof.evidence.raw} /></details>
+  return <Card className="min-w-0 gap-4 py-4 shadow-none">
+    <CardHeader className="px-4"><CardTitle><h3>{title}</h3></CardTitle></CardHeader>
+    <CardContent className="grid gap-4 px-4">
+      {!selection ? <Hint>식별자를 선택하세요.</Hint> : <>
+        <div className="grid gap-1 wrap-anywhere">
+          <strong className="text-lg font-semibold">{selection.value}</strong>
+          <span className="text-sm text-muted-foreground">{sources.find(s => s.source_id === selection.sourceId)?.name || selection.sourceId}</span>
+          <code className="font-mono text-xs text-muted-foreground">{selection.namespace} · {selection.fieldPath}</code>
+          <span className="text-xs text-muted-foreground">근거 버전 <code className="font-mono">{selection.revisionId}</code></span>
+        </div>
+        {error ? <ErrorAlert message={error} /> : !proof ? <Hint>원본 근거를 확인하고 있습니다…</Hint> : <>
+          <dl className="grid grid-cols-3 gap-x-4 gap-y-2 text-sm [&_dd]:col-span-2 [&_dd]:wrap-anywhere [&_dt]:text-muted-foreground">
+            <dt>시간 의미</dt><dd>{timeLabels[proof.record.time.basis] || proof.record.time.basis}</dd>
+            <dt>기록의 시각</dt><dd className="tabular-nums">{proof.record.time.shape === 'UNKNOWN' ? '시각 미상' : stamp(proof.record.time.at || proof.record.time.from)}{proof.record.time.to && ' ~ ' + stamp(proof.record.time.to)}</dd>
+            <dt>수집 시각</dt><dd className="tabular-nums">{stamp(proof.record.observed_at)}</dd>
+          </dl>
+          {proof.record.kind === 'STATE_SNAPSHOT' && <Caveat>이 DB 값은 수집 당시의 상태입니다. 이전 변경 이력 전체를 의미하지 않습니다.</Caveat>}
+          {proof.record.provenance.quality_flags.includes('TIME_UNKNOWN') && <Caveat>발생 시각을 확인할 수 없는 기록입니다.</Caveat>}
+          <div className="grid gap-2"><h4 className="text-sm font-medium">관측 내용</h4><Payload value={proof.record.payload} /></div>
+          <details className="group">
+            <summary className="flex w-fit cursor-pointer list-none items-center gap-1 text-sm font-medium text-primary [&::-webkit-details-marker]:hidden"><ChevronRight className="size-4 transition-transform group-open:rotate-90" />원본과 무결성 확인</summary>
+            <div className="mt-3 grid gap-2">
+              <p className="flex items-center gap-1.5 text-sm text-success"><Check className="size-4" />원본 체크섬 확인 완료</p>
+              <code className="font-mono text-xs break-all text-muted-foreground">{proof.evidence.checksum}</code>
+              <Payload value={proof.evidence.raw} />
+            </div>
+          </details>
+        </>}
       </>}
-      <small className="mt-3 block text-[10px] wrap-anywhere text-muted-foreground">근거 버전 {selection.revisionId}</small>
-    </>}
+    </CardContent>
   </Card>
 }
 
-const Pre = ({ value }: { value: unknown }) =>
-  <pre className="m-0 max-h-80 overflow-auto rounded-md border bg-muted p-3 font-mono text-[11px] leading-relaxed break-words whitespace-pre-wrap">{JSON.stringify(value, null, 2)}</pre>
+// wrap-anywhere keeps Radix's table-display viewport from growing wider than the card on long unbroken values.
+const Payload = ({ value }: { value: unknown }) =>
+  <ScrollArea className="rounded-md border bg-muted *:data-[slot=scroll-area-viewport]:max-h-80">
+    <pre className="p-3 font-mono text-xs whitespace-pre-wrap wrap-anywhere">{JSON.stringify(value, null, 2)}</pre>
+  </ScrollArea>
 
 function Review({ project, id, sources, close, changed }: { project: string; id: string; sources: Source[]; close: () => void; changed: (message: string) => void }) {
   const base = `/projects/${encodeURIComponent(project)}`
