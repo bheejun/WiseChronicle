@@ -1,2 +1,5 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="theme-color" content="#172c45"/><title>WiseChronicle · 이력 작업실</title></head><body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>
+<html lang="ko"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)"/><meta name="theme-color" content="#020618" media="(prefers-color-scheme: dark)"/><title>WiseChronicle · 이력 작업실</title>
+<!-- Sets the theme class before first paint so a dark page never flashes light. src/lib/theme.ts owns the same key and rule afterwards. -->
+<script>try{var t=localStorage.getItem('wc-theme')}catch(e){}if(t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('dark')</script>
+</head><body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>
