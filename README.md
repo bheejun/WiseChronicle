@@ -121,7 +121,6 @@ backend/
   ingestion-service/        업로드·작업 API, 유형별 수집 워커
   history-service/          정규화, 공통 이력, 스냅샷 조회, 원본 근거
   mapping-service/          대상 연결·통합 타임라인, 기록 라벨·철회, 불변 판단 저널
-  local-kafka/              (이전 Windows 네이티브 실행용 Kafka, 현재 미사용)
 contracts/                  공통 TemporalRecord JSON Schema
 fixtures/                   JSONL·CSV 예제(테스트 Git 저장소는 init 서비스가 볼륨에 생성)
 infra/postgres/             로컬 DB 초기화
