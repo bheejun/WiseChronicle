@@ -1,30 +1,37 @@
 import { useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { X } from 'lucide-react'
+import { CircleAlert, X } from 'lucide-react'
+import { toast } from 'sonner'
 import { api, command } from './api'
 import { roleNames, useAuth, usePermission } from './Auth'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
 type Member = { user_id: string; username: string; display_name: string; role: string; version: number }
 type Account = { user_id: string; username: string; display_name: string; administrator: boolean }
-const fieldClass = 'grid gap-2 text-[13px] [&_[data-slot=native-select-wrapper]]:w-full'
-const Section = ({ title, children }: { title: string; children: React.ReactNode }) =>
-  <section className="grid gap-3 border-t py-6"><h3 className="text-sm font-semibold">{title}</h3>{children}</section>
-const Caption = ({ children }: { children: string }) => <p className="text-xs leading-relaxed text-muted-foreground">{children}</p>
+const roleBadge: Record<string, 'default' | 'secondary' | 'outline'> = { ADMIN: 'default', REMOVED: 'outline' }
+const roleGuide = [['관리자', '원천·멤버 관리'], ['작업자', '연결 제안·라벨링'], ['검수자', '작업과 연결 승인'], ['조회자', '읽기']]
+const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(word => word[0].toUpperCase()).join('')
+const Help = ({ id, children }: { id: string; children: ReactNode }) => <p id={id} className="text-xs text-muted-foreground">{children}</p>
+const Field = ({ id, label, children }: { id: string; label: string; children: ReactNode }) =>
+  <div className="grid gap-2 *:data-[slot=native-select-wrapper]:w-full"><Label htmlFor={id}>{label}</Label>{children}</div>
 export default function AccessSettings({ project, close }: { project: string; close: () => void }) {
   const { user, reload } = useAuth(), { admin } = usePermission(project), client = useQueryClient()
-  const [error, setError] = useState(''), [notice, setNotice] = useState(''), [pending, setPending] = useState(false)
+  const [error, setError] = useState(''), [pending, setPending] = useState(false)
   const members = useQuery({ queryKey: ['members', project], enabled: !!project && admin, queryFn: () => api<Member[]>(`/projects/${encodeURIComponent(project)}/members`) })
   const users = useQuery({ queryKey: ['users'], enabled: user.administrator, queryFn: () => api<Account[]>('/admin/users') })
   async function run(action: () => Promise<unknown>, message: string) {
-    setPending(true); setError(''); setNotice('')
-    try { await action(); setNotice(message); await client.invalidateQueries({ queryKey: ['members', project] }); await client.invalidateQueries({ queryKey: ['users'] }); await reload() }
+    setPending(true); setError('')
+    try { await action(); toast.success(message); await client.invalidateQueries({ queryKey: ['members', project] }); await client.invalidateQueries({ queryKey: ['users'] }); await reload() }
     catch (e) { setError((e as Error).message) } finally { setPending(false) }
   }
   async function member(event: FormEvent<HTMLFormElement>) {
@@ -41,47 +48,68 @@ export default function AccessSettings({ project, close }: { project: string; cl
     await run(() => api('/auth/password', command({ currentPassword: form.get('currentPassword'), newPassword: form.get('newPassword') })), '비밀번호를 변경했습니다. 다시 로그인하세요.')
   }
   const failure = error || members.error?.message || users.error?.message
-  return <Dialog open onOpenChange={open => { if (!open) close() }}>
-    <DialogContent aria-modal="true" aria-describedby={undefined} showCloseButton={false}
-      onInteractOutside={event => event.preventDefault()}
-      className="top-0 right-0 left-auto h-full w-full max-w-[540px] translate-x-0 translate-y-0 content-start gap-0 overflow-y-auto rounded-none border-0 border-l p-5 font-sans text-foreground sm:max-w-[540px] sm:p-7">
-      <div className="mb-5 flex items-center justify-between">
-        <DialogTitle className="text-base">계정과 프로젝트 권한</DialogTitle>
-        <DialogClose asChild><Button variant="ghost" size="icon-sm" aria-label="계정 설정 닫기"><X /></Button></DialogClose>
+  const tabs = [
+    { value: 'members', label: '프로젝트 멤버', shown: admin && !!project, panel: <div className="grid gap-6">
+      <ul className="divide-y rounded-lg border empty:hidden">
+        {members.isPending
+          ? [0, 1, 2].map(row => <li key={row} className="flex items-center gap-3 px-3 py-2.5"><Skeleton className="size-8 rounded-full" /><div className="grid flex-1 gap-1.5"><Skeleton className="h-4 w-24" /><Skeleton className="h-3 w-16" /></div></li>)
+          : members.data?.map(m => <li key={m.user_id} className="flex items-center gap-3 px-3 py-2.5">
+            <Avatar aria-hidden><AvatarFallback>{initials(m.display_name)}</AvatarFallback></Avatar>
+            <div className="grid min-w-0 flex-1 gap-0.5"><span className="truncate text-sm font-medium">{m.display_name}</span><span className="truncate text-xs text-muted-foreground">{m.username}</span></div>
+            <Badge variant={roleBadge[m.role] ?? 'secondary'}>{roleNames[m.role]}</Badge>
+          </li>)}
+      </ul>
+      <form onSubmit={member} className="grid gap-4">
+        <Field id="member-username" label="사용자명"><Input id="member-username" name="username" list="known-users" required maxLength={64} disabled={pending} /></Field>
+        <datalist id="known-users">{users.data?.map(u => <option value={u.username} key={u.user_id} />)}</datalist>
+        <Field id="member-role" label="역할">
+          <NativeSelect id="member-role" name="role" disabled={pending} aria-describedby="member-role-help">
+            <NativeSelectOption value="ANNOTATOR">작업자</NativeSelectOption><NativeSelectOption value="REVIEWER">검수자</NativeSelectOption><NativeSelectOption value="VIEWER">조회자</NativeSelectOption><NativeSelectOption value="ADMIN">관리자</NativeSelectOption><NativeSelectOption value="REMOVE">접근 해제</NativeSelectOption>
+          </NativeSelect>
+          <ul id="member-role-help" className="grid gap-1 text-xs text-muted-foreground">
+            {roleGuide.map(([role, scope]) => <li key={role}><span className="font-medium text-foreground">{role}</span> {scope}</li>)}
+          </ul>
+        </Field>
+        <Button type="submit" className="w-full" disabled={pending || members.isPending || !!members.error}>멤버 추가 / 권한 변경</Button>
+      </form>
+    </div> },
+    { value: 'create', label: '사용자 만들기', shown: user.administrator, panel: <form onSubmit={create} className="grid gap-4">
+      <Field id="create-username" label="사용자명">
+        <Input id="create-username" name="username" required minLength={3} maxLength={64} pattern="[a-zA-Z0-9][a-zA-Z0-9._-]{2,63}" autoComplete="off" disabled={pending} aria-describedby="create-username-help" />
+        <Help id="create-username-help">영문이나 숫자로 시작하는 3~64자입니다. 영문, 숫자, 마침표(.), 밑줄(_), 하이픈(-)을 쓸 수 있습니다.</Help>
+      </Field>
+      <Field id="create-display-name" label="표시 이름"><Input id="create-display-name" name="displayName" required maxLength={80} disabled={pending} /></Field>
+      <Field id="create-password" label="초기 비밀번호">
+        <Input id="create-password" name="password" type="password" required minLength={12} autoComplete="new-password" disabled={pending} aria-describedby="create-password-help" />
+        <Help id="create-password-help">12자 이상 입력하세요.</Help>
+      </Field>
+      <Button type="submit" className="w-full" disabled={pending}>사용자 만들기</Button>
+    </form> },
+    { value: 'password', label: '내 비밀번호', shown: true, panel: <form onSubmit={password} className="grid gap-4">
+      <p className="text-sm text-muted-foreground">변경하면 다른 기기를 포함한 기존 로그인 세션이 종료됩니다.</p>
+      <Field id="current-password" label="현재 비밀번호"><Input id="current-password" type="password" name="currentPassword" required autoComplete="current-password" disabled={pending} /></Field>
+      <Field id="new-password" label="새 비밀번호">
+        <Input id="new-password" type="password" name="newPassword" minLength={12} required autoComplete="new-password" disabled={pending} aria-describedby="new-password-help" />
+        <Help id="new-password-help">12자 이상 입력하세요.</Help>
+      </Field>
+      <Field id="confirm-password" label="새 비밀번호 확인"><Input id="confirm-password" type="password" name="confirmation" required autoComplete="new-password" disabled={pending} /></Field>
+      <Button type="submit" className="w-full" disabled={pending}>비밀번호 변경</Button>
+    </form> },
+  ].filter(tab => tab.shown)
+  return <Sheet open onOpenChange={open => { if (!open) close() }}>
+    <SheetContent side="right" aria-modal="true" showCloseButton={false} onInteractOutside={event => event.preventDefault()} className="w-full gap-0 sm:max-w-lg">
+      <SheetClose asChild><Button variant="ghost" size="icon-sm" aria-label="계정 설정 닫기" className="absolute top-3 right-3"><X /></Button></SheetClose>
+      <SheetHeader className="pr-12">
+        <SheetTitle>계정과 프로젝트 권한</SheetTitle>
+        <SheetDescription>{user.displayName} · {user.username}</SheetDescription>
+      </SheetHeader>
+      <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto px-4 pb-6">
+        {failure && <Alert variant="destructive"><CircleAlert /><AlertDescription>{failure}</AlertDescription></Alert>}
+        <Tabs defaultValue={tabs[0].value} onValueChange={() => setError('')} className="gap-4">
+          <TabsList className="w-full">{tabs.map(tab => <TabsTrigger key={tab.value} value={tab.value}>{tab.label}</TabsTrigger>)}</TabsList>
+          {tabs.map(tab => <TabsContent key={tab.value} value={tab.value}>{tab.panel}</TabsContent>)}
+        </Tabs>
       </div>
-      <p className="text-sm">{user.displayName} · {user.username}</p>
-      {failure && <Alert variant="destructive" className="mt-4 border-destructive/20 bg-destructive-surface text-xs"><AlertDescription className="text-destructive">{failure}</AlertDescription></Alert>}
-      {notice && <p role="status" className="mt-4 rounded-md border border-info/20 bg-info-surface px-4 py-3 text-xs text-info">{notice}</p>}
-      {admin && project && <Section title="프로젝트 멤버">
-        <Caption>관리자: 원천·멤버 관리 · 작업자: 연결 제안·라벨링 · 검수자: 작업과 연결 승인 · 조회자: 읽기</Caption>
-        <div className="grid gap-2">{members.data?.map(m => <article key={m.user_id} className="flex items-center justify-between gap-3 rounded-md border px-3 py-2.5">
-          <div><strong>{m.display_name}</strong><small className="mt-1 block text-xs text-muted-foreground">{m.username}</small></div>
-          <span className="text-xs whitespace-nowrap">{roleNames[m.role]}</span></article>)}</div>
-        <form onSubmit={member} className="my-2 grid gap-4">
-          <Label className={fieldClass}>사용자명<Input name="username" list="known-users" required maxLength={64} disabled={pending} className="text-foreground" /></Label>
-          <datalist id="known-users">{users.data?.map(u => <option value={u.username} key={u.user_id} />)}</datalist>
-          <Label className={fieldClass}>역할<NativeSelect name="role" disabled={pending} className="text-foreground">
-            <NativeSelectOption value="ANNOTATOR">작업자</NativeSelectOption><NativeSelectOption value="REVIEWER">검수자</NativeSelectOption><NativeSelectOption value="VIEWER">조회자</NativeSelectOption><NativeSelectOption value="ADMIN">관리자</NativeSelectOption><NativeSelectOption value="REMOVE">접근 해제</NativeSelectOption></NativeSelect></Label>
-          <Button disabled={pending || members.isPending || !!members.error}>멤버 추가 / 권한 변경</Button>
-        </form>
-      </Section>}
-      {user.administrator && <Section title="사용자 만들기">
-        <form onSubmit={create} className="my-2 grid gap-4">
-          <Label className={fieldClass}>사용자명<Input name="username" required minLength={3} maxLength={64} pattern="[a-zA-Z0-9][a-zA-Z0-9._-]{2,63}" autoComplete="off" disabled={pending} className="text-foreground" /></Label>
-          <Label className={fieldClass}>표시 이름<Input name="displayName" required maxLength={80} disabled={pending} className="text-foreground" /></Label>
-          <Label className={fieldClass}>초기 비밀번호<Input name="password" type="password" required minLength={12} autoComplete="new-password" disabled={pending} className="text-foreground" /></Label>
-          <Button variant="outline" disabled={pending}>사용자 만들기</Button>
-        </form>
-      </Section>}
-      <Section title="내 비밀번호 변경">
-        <Caption>변경하면 다른 기기를 포함한 기존 로그인 세션이 종료됩니다.</Caption>
-        <form onSubmit={password} className="my-2 grid gap-4">
-          <Label className={fieldClass}>현재 비밀번호<Input type="password" name="currentPassword" required autoComplete="current-password" disabled={pending} className="text-foreground" /></Label>
-          <Label className={fieldClass}>새 비밀번호 · 12자 이상<Input type="password" name="newPassword" minLength={12} required autoComplete="new-password" disabled={pending} className="text-foreground" /></Label>
-          <Label className={fieldClass}>새 비밀번호 확인<Input type="password" name="confirmation" required autoComplete="new-password" disabled={pending} className="text-foreground" /></Label>
-          <Button variant="outline" disabled={pending}>비밀번호 변경</Button>
-        </form>
-      </Section>
-    </DialogContent>
-  </Dialog>
+    </SheetContent>
+  </Sheet>
 }
