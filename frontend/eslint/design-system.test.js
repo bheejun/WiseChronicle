@@ -39,15 +39,21 @@ tester.run('no-inline-style', rule('no-inline-style'), {
 tester.run('no-arbitrary-value', rule('no-arbitrary-value'), {
   valid: [
     "const c = 'bg-foreground p-3.5 rounded-lg'",
-    // Breakpoints, sizes, font sizes and token references are not color, spacing or radius values.
-    "const c = 'max-[700px]:hidden w-[238px] text-[11px] bg-[var(--sidebar)] grid-cols-[0_1fr]'",
+    // Sizes, system colors, token references and grid templates are outside the scales this rule enforces.
+    "const c = 'md:hidden w-[238px] text-[CanvasText] bg-[var(--sidebar)] grid-cols-[0_1fr] max-h-[calc(100dvh-3.5rem)]'",
   ],
   invalid: [
     { code: "const c = 'bg-[#020618]'", errors: [{ message: 'bg-[#020618]: 하드코딩된 색입니다. 대신 bg-foreground를 쓰세요(토큰 --foreground).' }] },
     // A .dark value names the same token
     { code: "const c = 'bg-[#80aee9]'", errors: [{ message: 'bg-[#80aee9]: 하드코딩된 색입니다. 대신 bg-primary를 쓰세요(토큰 --primary).' }] },
     // App.tsx sidebar before tokens existed for it
-    { code: "const c = 'max-[700px]:text-[#abcdef]'", errors: [{ message: /^max-\[700px\]:text-\[#abcdef\]: 하드코딩된 색입니다. 대신 ui.css 토큰을 쓰세요. 가장 가까운 것은 text-/ }] },
+    { code: "const c = 'md:text-[#abcdef]'", errors: [{ message: /^md:text-\[#abcdef\]: 하드코딩된 색입니다. 대신 ui.css 토큰을 쓰세요. 가장 가까운 것은 text-/ }] },
+    // Legacy-parity values the redesign removed (ADR 0002)
+    { code: "const c = 'text-[11px]'", errors: [{ message: 'text-[11px]: 하드코딩된 글자 크기입니다. 대신 text-xs를 쓰세요(12px).' }] },
+    { code: "const c = 'leading-[1.7]'", errors: [{ message: 'leading-[1.7]: 하드코딩된 줄 높이입니다. 대신 leading-relaxed를 쓰세요.' }] },
+    { code: "const c = 'tracking-[-1.3px]'", errors: [{ message: 'tracking-[-1.3px]: 하드코딩된 자간입니다. 대신 tracking-tighter를 쓰세요.' }] },
+    { code: "const c = 'max-[700px]:hidden'", errors: [{ message: 'max-[700px]:hidden: 하드코딩된 브레이크포인트입니다. 대신 max-sm:를 쓰세요(Tailwind 기본 브레이크포인트 sm = 640px).' }] },
+    { code: "const c = 'min-[1201px]:grid-cols-2'", errors: [{ message: 'min-[1201px]:grid-cols-2: 하드코딩된 브레이크포인트입니다. 대신 xl:를 쓰세요(Tailwind 기본 브레이크포인트 xl = 1280px).' }] },
     { code: "const c = `p-[13px] ${x}`", errors: [{ message: 'p-[13px]: 하드코딩된 간격입니다. 대신 p-3.5를 쓰세요(spacing 1단계 = 4px).' }] },
     { code: "const c = '-mt-[7px]'", errors: [{ message: '-mt-[7px]: 하드코딩된 간격입니다. 대신 -mt-2를 쓰세요(spacing 1단계 = 4px).' }] },
     { code: "const c = 'rounded-[14px]'", errors: [{ message: 'rounded-[14px]: 하드코딩된 radius입니다. 대신 rounded-xl를 쓰세요(radius 토큰 --radius-xl).' }] },
