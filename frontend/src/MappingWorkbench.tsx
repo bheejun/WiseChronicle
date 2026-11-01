@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRight, Check, Database, FileText, Link2, Plus, X } from 'lucide-react'
+import { ArrowRight, Check, CircleAlert, Database, FileText, Link2, Plus, TriangleAlert, X } from 'lucide-react'
+import { toast } from 'sonner'
 import { api, command } from './api'
 import { usePermission } from './Auth'
 import { cn } from '@/lib/utils'
@@ -9,10 +10,13 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { rowButton } from '@/lib/row-button'
 
 type Source = { source_id: string; name: string; type: string }
@@ -67,14 +71,15 @@ function useProof(project: string, selection?: Endpoint) {
 }
 
 const StatusBadge = ({ status }: { status: string }) =>
-  <Badge className={cn('rounded-md border-0 font-medium', statusTones[status])}>{statuses[status]}</Badge>
+  <Badge variant="secondary" className={statusTones[status]}>{statuses[status]}</Badge>
 const ErrorAlert = ({ message }: { message: string }) =>
-  <Alert variant="destructive" className="border-destructive/20 bg-destructive-surface text-xs"><AlertDescription className="text-xs text-destructive">{message}</AlertDescription></Alert>
+  <Alert variant="destructive"><CircleAlert /><AlertDescription>{message}</AlertDescription></Alert>
 const Caveat = ({ children }: { children: string }) =>
-  <p className="my-3 rounded-md bg-warning-surface p-2.5 text-xs leading-relaxed text-warning">{children}</p>
-const Hint = ({ children }: { children: string }) => <p className="py-5 text-xs leading-loose text-muted-foreground">{children}</p>
+  <p className="flex gap-2 rounded-md border border-warning/20 bg-warning-surface px-3 py-2 text-sm text-warning"><TriangleAlert className="mt-0.5 size-4 shrink-0" />{children}</p>
+const Hint = ({ children }: { children: string }) => <p className="py-6 text-center text-sm text-muted-foreground">{children}</p>
 const LoadMore = ({ children, ...props }: React.ComponentProps<typeof Button>) =>
-  <Button variant="outline" className="mt-4 w-full bg-muted text-xs text-muted-foreground" {...props}>{children}</Button>
+  <Button variant="outline" className="w-full" {...props}>{children}</Button>
+const filters = [['ALL', '전체'], ...Object.entries(statuses)]
 
 export default function MappingWorkbench({ project, sources, openEntity }: { project: string; sources: Source[]; openEntity: (id: string) => void }) {
   const client = useQueryClient()
@@ -83,7 +88,6 @@ export default function MappingWorkbench({ project, sources, openEntity }: { pro
   const [creating, setCreating] = useState(false)
   const [status, setStatus] = useState('')
   const [selected, setSelected] = useState('')
-  const [notice, setNotice] = useState('')
   const list = useInfiniteQuery({
     queryKey: ['mappings', project, status], initialPageParam: 0,
     queryFn: ({ pageParam }) => api<Page<Mapping>>(base + '/mappings?' + new URLSearchParams({ status, after: String(pageParam) })),
@@ -91,56 +95,68 @@ export default function MappingWorkbench({ project, sources, openEntity }: { pro
   })
   const rows = list.data?.pages.flatMap(p => p.items) || []
   function changed(message: string) {
-    setNotice(message)
+    toast.success(message)
     void client.invalidateQueries({ queryKey: ['mappings', project] })
     void client.invalidateQueries({ queryKey: ['mapping', project] })
     void client.invalidateQueries({ queryKey: ['mapping-audit', project] })
     void client.invalidateQueries({ queryKey: ['journal', project] })
   }
-  return <div className="grid gap-4 font-sans text-foreground">
-    {notice && <div role="status" className="flex items-center justify-between gap-2 rounded-md border border-info/20 bg-info-surface px-4 py-3 text-xs text-info">{notice}
-      <Button variant="ghost" size="icon-sm" aria-label="매핑 알림 닫기" onClick={() => setNotice('')}><X /></Button></div>}
-    <Card className="gap-0 overflow-hidden rounded-lg py-0 shadow-none">
-      <CardHeader className="flex flex-wrap items-center justify-between gap-4 border-b px-5 py-5">
-        <div className="grid gap-2">
-          <CardTitle><h2 className="flex items-center gap-2 text-sm font-semibold"><Link2 className="size-4" /> 대상 연결</h2></CardTitle>
-          <CardDescription className="text-xs">승인된 연결만 대상 식별에 사용됩니다. 원본 기록은 그대로 보존됩니다.</CardDescription>
+  return <div className="grid gap-6">
+    <Card className="gap-0 py-0">
+      <CardHeader className="flex flex-wrap items-start justify-between gap-4 border-b pt-6">
+        <div className="grid min-w-60 flex-1 gap-1.5">
+          <CardTitle><h2 className="flex items-center gap-2"><Link2 className="size-4 text-muted-foreground" />대상 연결</h2></CardTitle>
+          <CardDescription>승인된 연결만 대상 식별에 사용됩니다. 원본 기록은 그대로 보존됩니다.</CardDescription>
         </div>
-        <Button disabled={!write} onClick={() => { setCreating(!creating); setSelected('') }}><Plus />{creating ? '제안 작성 닫기' : '연결 제안 만들기'}</Button>
+        <Button variant={creating ? 'outline' : 'default'} disabled={!write} onClick={() => { setCreating(!creating); setSelected('') }}>{creating ? <X /> : <Plus />}{creating ? '제안 작성 닫기' : '연결 제안 만들기'}</Button>
       </CardHeader>
       {creating && <ProposalForm project={project} sources={sources} done={item => {
         setCreating(false); setSelected(item.mapping_id); setStatus('')
         changed('연결을 제안했습니다. 양쪽 근거를 검토하고 승인 또는 거절하세요.')
       }} />}
-      <div className="flex flex-wrap gap-2 border-b px-5 py-4" aria-label="연결 상태 필터">{[['', '전체'], ...Object.entries(statuses)].map(([key, text]) =>
-        <Button key={key} variant="outline" size="sm" aria-pressed={status === key} onClick={() => setStatus(key)}
-          className="rounded-full text-xs text-muted-foreground shadow-none aria-pressed:border-primary/30 aria-pressed:bg-secondary aria-pressed:text-accent-foreground">{text}</Button>)}</div>
-      {list.error && <div className="px-5 pt-4"><ErrorAlert message={list.error.message} /></div>}
+      <div className="border-b px-6 py-3">
+        {/* Radix gives single-select items radio semantics; these stay toggle buttons with aria-pressed, each its own tab stop. */}
+        <ToggleGroup type="single" variant="outline" size="sm" role="group" rovingFocus={false} aria-label="연결 상태 필터"
+          value={status || 'ALL'} onValueChange={value => { if (value) setStatus(value === 'ALL' ? '' : value) }}>
+          {filters.map(([key, text]) => <ToggleGroupItem key={key} value={key} role="button" aria-checked={undefined} aria-pressed={(status || 'ALL') === key}>{text}</ToggleGroupItem>)}
+        </ToggleGroup>
+      </div>
+      {list.error && <div className="px-6 pt-4"><ErrorAlert message={list.error.message} /></div>}
       <div>{rows.map(item => <Button key={item.mapping_id} type="button" variant="ghost" size={null} data-slot="mapping-row" aria-current={selected === item.mapping_id || undefined}
-        className={cn(rowButton, 'flex w-full flex-wrap items-center gap-x-5 gap-y-3 border-b px-5 py-4 text-left text-foreground last:border-b-0 hover:bg-accent hover:text-foreground focus-visible:border-border dark:hover:bg-accent aria-[current]:bg-accent sm:flex-nowrap')}
+        className="relative h-auto w-full flex-wrap justify-start gap-x-4 gap-y-2 rounded-none border-b px-6 py-4 text-left font-normal whitespace-normal before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-primary before:opacity-0 last:border-b-0 focus-visible:ring-inset aria-[current]:bg-accent aria-[current]:before:opacity-100 sm:flex-nowrap"
         onClick={() => { setSelected(item.mapping_id); setCreating(false) }}>
         <StatusBadge status={item.status} />
-        <span className="flex min-w-0 flex-1 basis-full items-center gap-3 sm:basis-auto sm:gap-6">
-          <IdentifierCell icon={<Database className="size-3.5" />} identifier={item.evidence.database.identifier} />
-          <ArrowRight className="size-4 shrink-0 text-muted-foreground/70" />
-          <IdentifierCell icon={<FileText className="size-3.5" />} identifier={item.evidence.log.identifier} />
+        <span className="order-last flex min-w-0 flex-1 basis-full items-center gap-3 sm:order-none sm:basis-auto sm:gap-4">
+          <IdentifierCell icon={<Database />} identifier={item.evidence.database.identifier} />
+          <ArrowRight className="text-muted-foreground" />
+          <IdentifierCell icon={<FileText />} identifier={item.evidence.log.identifier} />
         </span>
-        <span className="flex w-full justify-end gap-2 text-[11px] text-muted-foreground sm:block sm:w-auto sm:text-right">v{item.version}<small className="block text-[10px] sm:mt-1">{stamp(item.updated_at)}</small></span>
+        <span className="ml-auto flex shrink-0 gap-x-2 text-xs text-muted-foreground tabular-nums sm:flex-col sm:items-end sm:gap-y-0.5">
+          <span>v{item.version}</span><span>{stamp(item.updated_at)}</span>
+        </span>
       </Button>)}</div>
-      {list.isLoading && <p className="p-8 text-center text-xs text-muted-foreground">연결 목록을 불러오고 있습니다…</p>}
-      {!list.isLoading && !list.error && !rows.length && <div className="flex flex-col items-center gap-3 p-8 text-center text-xs text-muted-foreground"><Link2 className="size-6" /><p>아직 {status ? statuses[status] + ' 상태의 ' : ''}연결이 없습니다.</p><span>DB와 로그의 식별자를 선택해 첫 연결을 제안하세요.</span></div>}
-      {list.hasNextPage && <div className="px-5 pb-5"><LoadMore disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>연결 더 보기</LoadMore></div>}
+      {list.isLoading && <div role="status"><span className="sr-only">연결 목록을 불러오고 있습니다…</span>
+        {[0, 1, 2].map(i => <div key={i} className="flex items-center gap-4 border-b px-6 py-4 last:border-b-0"><Skeleton className="h-5 w-16 rounded-full" /><Skeleton className="h-4 flex-1" /><Skeleton className="h-4 w-24" /></div>)}</div>}
+      {!list.isLoading && !list.error && !rows.length && <Empty>
+        <EmptyHeader><EmptyMedia variant="icon"><Link2 /></EmptyMedia>
+          <EmptyTitle>아직 {status ? statuses[status] + ' 상태의 ' : ''}연결이 없습니다</EmptyTitle>
+          <EmptyDescription>DB와 로그의 식별자를 선택해 첫 연결을 제안하세요.</EmptyDescription></EmptyHeader>
+      </Empty>}
+      {list.hasNextPage && <div className="border-t px-6 py-4"><LoadMore disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>연결 더 보기</LoadMore></div>}
     </Card>
     {rows.find(r => r.mapping_id === selected)?.status === 'APPROVED' && <Button className="justify-self-start" onClick={() => openEntity(rows.find(r => r.mapping_id === selected)!.entity_id)}>대상 타임라인 · 라벨링 열기 <ArrowRight /></Button>}
     {selected && <Review key={selected} project={project} id={selected} sources={sources} close={() => setSelected('')} changed={changed} />}
-    <p className="mb-5 text-[11px] leading-loose text-muted-foreground">판단은 로그인한 사용자 이름으로 기록됩니다. 연결 범위는 원천·이름공간·값이며, 식별자 재사용 기간에 따른 구분은 아직 지원하지 않습니다.</p>
+    <p className="text-xs text-muted-foreground">판단은 로그인한 사용자 이름으로 기록됩니다. 연결 범위는 원천·이름공간·값이며, 식별자 재사용 기간에 따른 구분은 아직 지원하지 않습니다.</p>
   </div>
 }
 
-function IdentifierCell({ icon, identifier }: { icon: React.ReactNode; identifier: Endpoint }) {
-  return <span className="grid min-w-0 flex-1 grid-cols-[16px_1fr] gap-x-2 gap-y-1 [&>svg]:size-3.5 [&>svg]:translate-y-0.5 [&>svg]:text-muted-foreground">
-    {icon}<strong className="text-sm font-semibold wrap-anywhere">{identifier.value}</strong>
-    <small className="col-start-2 text-[11px] wrap-anywhere text-muted-foreground">{identifier.sourceId} · {identifier.namespace}</small>
+function IdentifierCell({ icon, identifier }: { icon: ReactNode; identifier: Endpoint }) {
+  return <span className="flex min-w-0 flex-1 items-start gap-2 [&>svg]:mt-0.5 [&>svg]:text-muted-foreground">
+    {icon}
+    <span className="grid min-w-0 gap-0.5">
+      <strong className="font-medium wrap-anywhere">{identifier.value}</strong>
+      <span className="text-xs text-muted-foreground wrap-anywhere">{identifier.sourceId} · {identifier.namespace}</span>
+    </span>
   </span>
 }
 
