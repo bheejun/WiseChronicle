@@ -1,6 +1,6 @@
 # frontend 작업 규칙
 
-화면은 shadcn/ui와 Tailwind v4로만 그립니다([ADR 0001](../docs/adr/0001-adopt-shadcn-ui.md)). 테마 파일은 `src/ui.css` 하나입니다. 아래 규칙은 `npm run lint`가 강제하고, CI(`.github/workflows/verify.yml`)도 같은 명령을 실행합니다. 에러 메시지에 대신 쓸 컴포넌트나 토큰이 나옵니다.
+화면은 shadcn/ui와 Tailwind v4로만 그립니다([ADR 0001](../docs/adr/0001-adopt-shadcn-ui.md)). 디자인은 기존 화면을 재현하지 않고 shadcn 기본 디자인 언어와 블록 패턴을 따릅니다([ADR 0002](../docs/adr/0002-modern-shadcn-design.md)). 글자 크기와 브레이크포인트는 Tailwind 기본 단계만 씁니다. 테마 파일은 `src/ui.css` 하나입니다. 아래 규칙은 `npm run lint`가 강제하고, CI(`.github/workflows/verify.yml`)도 같은 명령을 실행합니다. 에러 메시지에 대신 쓸 컴포넌트나 토큰이 나옵니다.
 
 | 규칙 | 강제하는 것 |
 | --- | --- |

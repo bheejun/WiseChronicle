@@ -1,6 +1,6 @@
 # 0001. 프런트엔드 UI 컴포넌트로 shadcn/ui 도입
 
-- 상태: Accepted (2026-10-31)
+- 상태: Accepted (2026-10-31). "기존 화면과 같게" 원칙과 크기·색 관련 결정은 [0002](0002-modern-shadcn-design.md)가 대체합니다.
 - 날짜: 2026-10-31
 - 결정자: bheejun
 - 관련: 브랜치 `feat/shadcn-ui` (기준 `main`), 스크린샷 `docs/screenshots/shadcn-prototype/`
