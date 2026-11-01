@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react'
+import { cloneElement, lazy, Suspense, useEffect, useId, useState, useSyncExternalStore } from 'react'
 import type { FormEvent } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Activity, ArrowUpRight, Check, ChevronRight, Clock3, Database, FileText, GitBranch, Layers3, Plus, RefreshCw, Upload, X, AlertCircle } from 'lucide-react'
@@ -13,9 +13,10 @@ import { Badge } from '@/components/ui/badge'
 import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Separator } from '@/components/ui/separator'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
@@ -76,8 +77,12 @@ const jobStatuses: Record<string, { label: string; icon: LucideIcon; tone: strin
 const jobStatus = (status: string) => jobStatuses[status] ?? { label: status, icon: Clock3, tone: 'bg-neutral-surface text-neutral' }
 const stamp = (date?: string) => date ? new Date(date).toLocaleString('ko-KR', { year: '2-digit', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) : '시각 미상'
 const pre = 'max-h-80 overflow-auto rounded-md bg-muted p-3 font-mono text-xs wrap-anywhere whitespace-pre-wrap'
-const field = 'flex flex-col gap-2.5 text-[11px] text-secondary-foreground *:data-[slot=native-select-wrapper]:w-full'
-const formNote = 'rounded-md bg-muted p-3.5 text-[11px] leading-[1.9] text-muted-foreground'
+const formNote = 'rounded-md bg-muted p-3 text-muted-foreground'
+const dialogs = {
+  project: { title: '프로젝트 만들기', description: '원천과 이력을 모아 볼 작업 공간을 만듭니다.' },
+  source: { title: '데이터 원천 연결', description: '기록을 가져올 원천을 이 프로젝트에 연결합니다.' },
+  upload: { title: '파일 가져오기', description: '파일 원천을 고르고 이력 파일을 올리면 수집을 예약합니다.' },
+}
 
 export default function App() {
   const client = useQueryClient()
@@ -368,7 +373,7 @@ function Detail({ event, evidence, close, Title }: { event: Event; evidence?: Re
     </div>
   </>
 }
-function FormDialog({ type, base, sources, close, done }: { type: 'project' | 'source' | 'upload'; base: string; sources: Source[]; close: () => void; done: (message: string, id?: string) => void }) {
+function FormDialog({ type, base, sources, close, done }: { type: keyof typeof dialogs; base: string; sources: Source[]; close: () => void; done: (message: string, id?: string) => void }) {
   const [sourceType, setSourceType] = useState('LOG_FILE')
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
@@ -391,14 +396,51 @@ function FormDialog({ type, base, sources, close, done }: { type: 'project' | 's
   }
   const fileSources = sources.filter(s => ['LOG_FILE', 'CSV'].includes(s.type))
   return <Dialog open onOpenChange={open => { if (!open && !pending) close() }}>
-    <DialogContent aria-modal="true" aria-describedby={undefined} showCloseButton={false}
-      className="max-h-[90dvh] w-[490px] max-w-[calc(100%-24px)] gap-0 overflow-auto rounded-2xl bg-card p-7.5 shadow-[0_25px_90px] shadow-black/20 sm:max-w-[calc(100%-24px)] max-[700px]:max-h-[92dvh] max-[700px]:p-6.5">
-      <div className="mb-5.5 flex items-center justify-between"><DialogTitle className="text-[17px] leading-[normal] tracking-[-0.2px]">{type === 'project' ? '프로젝트 만들기' : type === 'source' ? '데이터 원천 연결' : '파일 가져오기'}</DialogTitle><Button variant="ghost" size="icon-sm" className="text-muted-foreground" disabled={pending} aria-label="창 닫기" onClick={close}><X className="size-5.5" /></Button></div><form onSubmit={submit} className="grid gap-4.5">
-        {type !== 'upload' && <><label className={field}>이름<Input name="name" required maxLength={120} autoFocus placeholder={type === 'project' ? '예: 결제 이력 분석' : '예: 결제 서비스 로그'} /></label><label className={field}>고유 ID<Input name="id" required pattern="[A-Za-z0-9][A-Za-z0-9._:-]{0,127}" placeholder={type === 'project' ? 'payment-analysis' : 'payment-logs'} /><small className="text-[10px] text-muted-foreground/75">영문·숫자·하이픈을 사용하세요.</small></label></>}
-        {type === 'source' && <><label className={field}>원천 유형<NativeSelect className="bg-card" value={sourceType} onChange={e => setSourceType(e.target.value)}>{Object.entries(sourceTypes).filter(([key]) => key !== 'PLATFORM').map(([key, { label: text }]) => <NativeSelectOption key={key} value={key}>{text}</NativeSelectOption>)}</NativeSelect></label>{sourceType === 'POSTGRESQL' && <label className={field}>테이블<Input name="table" defaultValue="orders" /><small className="text-[10px] text-muted-foreground/75">현재 서버에 설정된 읽기 전용 DB를 사용합니다.</small></label>}{sourceType === 'GIT' ? <p className={formNote}>서버에 설정된 Git 저장소의 커밋 이력을 가져옵니다.</p> : <div className="grid grid-cols-2 gap-4.5 max-[700px]:gap-3.5"><label className={field}>시간 필드<Input name="timeField" defaultValue="timestamp" /></label><label className={field}>기준 시간대<Input name="timezone" defaultValue="Asia/Seoul" /></label><label className={field}>대상 식별자 필드<Input name="idField" key={sourceType} defaultValue={sourceType === 'POSTGRESQL' ? 'id' : 'order_id'} /></label><label className={field}>식별자 이름공간<Input name="namespace" defaultValue="orders.id" /></label></div>}</>}
-        {type === 'upload' && (fileSources.length ? <><label className={field}>원천<NativeSelect className="bg-card" name="source">{fileSources.map(s => <NativeSelectOption key={s.source_id} value={s.source_id}>{s.name} · {sourceMeta(s.type).label}</NativeSelectOption>)}</NativeSelect></label><label className={cn(field, 'items-center gap-4.5 rounded-lg border border-dashed border-border-strong bg-muted/40 px-4.5 py-7')}><Upload size={28} /><strong>이력 파일 선택</strong><span className="text-[10px] text-muted-foreground">JSONL · CSV · UTF-8 텍스트 / 최대 100 MB</span><Input type="file" name="file" required accept=".jsonl,.ndjson,.csv,.log,.txt" className="bg-card text-[10px] md:text-[10px] file:text-[10px]" /></label></> : <p className={formNote}>먼저 로그 파일 또는 CSV 원천을 연결해 주세요.</p>)}
-        {error && <Alert variant="destructive" className="mt-5 border-destructive/20 bg-destructive-surface"><AlertDescription className="text-[11px] leading-[1.7] text-destructive">{error}</AlertDescription></Alert>}<div className="mt-3 flex justify-end gap-2.5 border-t pt-5.5"><Button type="button" variant="outline" onClick={close} disabled={pending}>취소</Button><Button disabled={pending || (type === 'upload' && !fileSources.length)}>{pending ? '처리 중…' : type === 'upload' ? '수집 시작' : '만들기'}</Button></div>
+    <DialogContent aria-modal="true" showCloseButton={false} className="max-h-[90dvh] overflow-y-auto">
+      <DialogHeader className="pr-8">
+        <DialogTitle>{dialogs[type].title}</DialogTitle>
+        <DialogDescription>{dialogs[type].description}</DialogDescription>
+      </DialogHeader>
+      <Button variant="ghost" size="icon-sm" className="absolute top-3 right-3 text-muted-foreground" disabled={pending} aria-label="창 닫기" onClick={close}><X /></Button>
+      <form onSubmit={submit} className="grid gap-4">
+        {type !== 'upload' && <>
+          <Field label="이름"><Input name="name" required maxLength={120} autoFocus placeholder={type === 'project' ? '예: 결제 이력 분석' : '예: 결제 서비스 로그'} /></Field>
+          <Field label="고유 ID" help="영문·숫자·하이픈을 사용하세요."><Input name="id" required pattern="[A-Za-z0-9][A-Za-z0-9._:-]{0,127}" placeholder={type === 'project' ? 'payment-analysis' : 'payment-logs'} /></Field>
+        </>}
+        {type === 'source' && <>
+          <Field label="원천 유형"><NativeSelect value={sourceType} onChange={e => setSourceType(e.target.value)}>{Object.entries(sourceTypes).filter(([key]) => key !== 'PLATFORM').map(([key, { label: text }]) => <NativeSelectOption key={key} value={key}>{text}</NativeSelectOption>)}</NativeSelect></Field>
+          {sourceType === 'POSTGRESQL' && <Field label="테이블" help="현재 서버에 설정된 읽기 전용 DB를 사용합니다."><Input name="table" defaultValue="orders" /></Field>}
+          {sourceType === 'GIT' ? <p className={formNote}>서버에 설정된 Git 저장소의 커밋 이력을 가져옵니다.</p> : <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="시간 필드"><Input name="timeField" defaultValue="timestamp" /></Field>
+            <Field label="기준 시간대"><Input name="timezone" defaultValue="Asia/Seoul" /></Field>
+            <Field label="대상 식별자 필드"><Input name="idField" key={sourceType} defaultValue={sourceType === 'POSTGRESQL' ? 'id' : 'order_id'} /></Field>
+            <Field label="식별자 이름공간"><Input name="namespace" defaultValue="orders.id" /></Field>
+          </div>}
+        </>}
+        {type === 'upload' && (fileSources.length ? <>
+          <Field label="원천"><NativeSelect name="source">{fileSources.map(s => <NativeSelectOption key={s.source_id} value={s.source_id}>{s.name} · {sourceMeta(s.type).label}</NativeSelectOption>)}</NativeSelect></Field>
+          <Label className="cursor-pointer flex-col gap-2 rounded-lg border border-dashed p-6 text-center leading-normal font-normal transition-colors hover:bg-muted/50">
+            <span className="flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground"><Upload className="size-5" /></span>
+            <span className="font-medium">이력 파일 선택</span>
+            <span className="text-xs text-muted-foreground">JSONL · CSV · UTF-8 텍스트 / 최대 100 MB</span>
+            <Input type="file" name="file" required accept=".jsonl,.ndjson,.csv,.log,.txt" className="mt-2" />
+          </Label>
+        </> : <p className={formNote}>먼저 로그 파일 또는 CSV 원천을 연결해 주세요.</p>)}
+        {error && <Alert variant="destructive"><AlertCircle /><AlertDescription>{error}</AlertDescription></Alert>}
+        <DialogFooter className="pt-2">
+          <Button type="button" variant="outline" onClick={close} disabled={pending}>취소</Button>
+          <Button disabled={pending || (type === 'upload' && !fileSources.length)}>{pending ? '처리 중…' : type === 'upload' ? '수집 시작' : '만들기'}</Button>
+        </DialogFooter>
       </form>
     </DialogContent>
   </Dialog>
+}
+// Labels the single control passed as children and ties the helper text to it with aria-describedby.
+function Field({ label, help, children }: { label: string; help?: string; children: React.ReactElement<{ id?: string; 'aria-describedby'?: string }> }) {
+  const id = useId()
+  return <div className="grid gap-2 *:data-[slot=native-select-wrapper]:w-full">
+    <Label htmlFor={id}>{label}</Label>
+    {cloneElement(children, { id, 'aria-describedby': help ? `${id}-help` : undefined })}
+    {help && <p id={`${id}-help`} className="text-xs text-muted-foreground">{help}</p>}
+  </div>
 }
