@@ -8,9 +8,11 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
+import { rowButton } from '@/lib/row-button'
 
 type Source = { source_id: string; name: string; type: string }
 type Entity = { entity_id: string; approved_links: number; identifier: { sourceId: string; namespace: string; value: string } }
@@ -163,10 +165,10 @@ function EntityTimeline({ project, entity, sources, title }: { project: string; 
         {timeline.isLoading && <Empty>대상 이력을 모으고 있습니다…</Empty>}
         {ready && !records.length && <Empty>승인된 식별자에 해당하는 수집 이력이 없습니다.</Empty>}
         {visible.map(r => <article key={r.revision_id} className={cn('flex items-start gap-2.5 border-b px-3.5 py-4 sm:gap-3 sm:px-5 sm:py-4.5', detail?.revision_id === r.revision_id && 'bg-accent')}>
-          <input type="checkbox" className="mx-1 mt-1.5 size-4 shrink-0 accent-primary" aria-label={`${r.event_type} 기록 선택 ${r.revision_id}`} checked={chosen.includes(r.revision_id)} disabled={!write || !ready || busy || (chosen.length >= 100 && !chosen.includes(r.revision_id))} onChange={() => toggle(r.revision_id)} />
-          <button type="button" className="flex w-full min-w-0 flex-col gap-2.5 px-1.5 py-px text-left text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none sm:flex-row sm:gap-5" onClick={() => setDetail(r)}><span className="text-[11px] leading-[1.8] sm:w-42 sm:shrink-0">{stamp(r.time.at || r.time.from || r.observed_at)}<small className="block text-[9px] text-muted-foreground">{r.time.shape === 'UNKNOWN' ? '시각 미상 · 관측 시각에 배치' : timeBasis[r.time.basis] || r.time.basis}{r.time.shape === 'INTERVAL' && ' · 날짜 구간'}</small></span>
+          <Checkbox className="mx-1 mt-1.5" aria-label={`${r.event_type} 기록 선택 ${r.revision_id}`} checked={chosen.includes(r.revision_id)} disabled={!write || !ready || busy || (chosen.length >= 100 && !chosen.includes(r.revision_id))} onCheckedChange={() => toggle(r.revision_id)} />
+          <Button type="button" variant="ghost" size={null} className={cn(rowButton, 'flex w-full min-w-0 flex-col gap-2.5 px-1.5 py-px text-left text-foreground hover:text-foreground sm:flex-row sm:gap-5')} onClick={() => setDetail(r)}><span className="text-[11px] leading-[1.8] sm:w-42 sm:shrink-0">{stamp(r.time.at || r.time.from || r.observed_at)}<small className="block text-[9px] text-muted-foreground">{r.time.shape === 'UNKNOWN' ? '시각 미상 · 관측 시각에 배치' : timeBasis[r.time.basis] || r.time.basis}{r.time.shape === 'INTERVAL' && ' · 날짜 구간'}</small></span>
             <span className="grid min-w-0 flex-1 gap-2 text-xs wrap-anywhere"><strong className="flex flex-wrap items-center gap-2 font-semibold">{r.event_type}<Badge variant="outline" className="rounded-sm px-1.5 text-[9px] font-normal text-muted-foreground">{kinds[r.kind] || r.kind}</Badge></strong><span>{String(r.payload.message || r.payload.reported_value || (r.payload.state as Record<string, unknown> | undefined)?.id || r.source.id)}</span><small className="text-[10px] text-muted-foreground">{sources.find(s => s.source_id === r.source.id)?.name || r.source.id}</small>
-              <span className="flex flex-wrap gap-1.5">{applied.filter(a => a.status === 'ACTIVE' && a.records.some(x => x.revision_id === r.revision_id)).map(a => <LabelChip key={a.annotation_id} review={!a.basis_current}><Tags />{a.label_name}{!a.basis_current && ' · 근거 재검토'}</LabelChip>)}</span></span></button>
+              <span className="flex flex-wrap gap-1.5">{applied.filter(a => a.status === 'ACTIVE' && a.records.some(x => x.revision_id === r.revision_id)).map(a => <LabelChip key={a.annotation_id} review={!a.basis_current}><Tags className="size-3" />{a.label_name}{!a.basis_current && ' · 근거 재검토'}</LabelChip>)}</span></span></Button>
         </article>)}
         {timeline.hasNextPage && <div className="px-5 pb-5"><LoadMore disabled={!ready || busy || timeline.isFetchingNextPage} onClick={() => void timeline.fetchNextPage()}>다음 기록 보기</LoadMore></div>}
       </div>{detail && <aside className="min-w-0 border-t bg-muted/40 p-4 sm:p-5 min-[1201px]:max-h-185 min-[1201px]:overflow-auto min-[1201px]:border-t-0 min-[1201px]:border-l"><div className="mb-5 flex items-center justify-between"><h3 className="text-sm font-semibold">기록과 원본 근거</h3><Button variant="ghost" size="icon-sm" aria-label="대상 기록 상세 닫기" onClick={() => setDetail(undefined)}><X /></Button></div>

@@ -1,4 +1,5 @@
-// eslint-suppressions.json is the legacy allowlist. It may only shrink relative to the base branch.
+// eslint-suppressions.json is the legacy allowlist and it is retired: an absent file means nothing is allowed.
+// A change may only shrink it relative to the base branch, so re-adding the file with entries fails.
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 
@@ -13,13 +14,13 @@ function readBase() {
   return null
 }
 
-const current = JSON.parse(readFileSync(file, 'utf8'))
-const baseText = readBase()
-if (baseText === null) {
-  console.log(`${file}: ${baseRef}에 아직 없어 비교를 건너뜁니다(이 파일을 처음 추가하는 변경).`)
-  process.exit(0)
+function readCurrent() {
+  try { return readFileSync(file, 'utf8') } catch { return null }
 }
-const base = JSON.parse(baseText)
+
+const parse = text => (text === null ? {} : JSON.parse(text))
+const current = parse(readCurrent())
+const base = parse(readBase())
 const grown = []
 for (const [path, rules] of Object.entries(current)) {
   for (const [rule, { count }] of Object.entries(rules)) {
@@ -28,7 +29,7 @@ for (const [path, rules] of Object.entries(current)) {
   }
 }
 if (grown.length) {
-  console.error(`${file}(레거시 허용 목록)는 줄어들기만 해야 합니다. ${baseRef}보다 늘어난 항목:\n  ${grown.join('\n  ')}\n새 위반은 허용 목록에 넣지 말고 코드를 고치세요. 에러 메시지가 대신 쓸 컴포넌트나 토큰을 알려 줍니다.`)
+  console.error(`${file}(레거시 허용 목록)는 비어 있어야 하고 늘어나서는 안 됩니다. ${baseRef}보다 늘어난 항목:\n  ${grown.join('\n  ')}\n새 위반은 허용 목록에 넣지 말고 코드를 고치세요. 에러 메시지가 대신 쓸 컴포넌트나 토큰을 알려 줍니다.`)
   process.exit(1)
 }
 console.log(`${file}: ${baseRef} 대비 늘어난 항목 없음.`)

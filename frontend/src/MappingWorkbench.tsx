@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
+import { rowButton } from '@/lib/row-button'
 
 type Source = { source_id: string; name: string; type: string }
 type RecordData = {
@@ -115,17 +116,17 @@ export default function MappingWorkbench({ project, sources, openEntity }: { pro
         <Button key={key} variant="outline" size="sm" aria-pressed={status === key} onClick={() => setStatus(key)}
           className="rounded-full text-xs text-muted-foreground shadow-none aria-pressed:border-primary/30 aria-pressed:bg-secondary aria-pressed:text-accent-foreground">{text}</Button>)}</div>
       {list.error && <div className="px-5 pt-4"><ErrorAlert message={list.error.message} /></div>}
-      <div>{rows.map(item => <button key={item.mapping_id} type="button" data-slot="mapping-row" aria-current={selected === item.mapping_id || undefined}
-        className="flex w-full flex-wrap items-center gap-x-5 gap-y-3 border-b px-5 py-4 text-left text-foreground last:border-b-0 hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none aria-[current]:bg-accent sm:flex-nowrap"
+      <div>{rows.map(item => <Button key={item.mapping_id} type="button" variant="ghost" size={null} data-slot="mapping-row" aria-current={selected === item.mapping_id || undefined}
+        className={cn(rowButton, 'flex w-full flex-wrap items-center gap-x-5 gap-y-3 border-b px-5 py-4 text-left text-foreground last:border-b-0 hover:bg-accent hover:text-foreground focus-visible:border-border dark:hover:bg-accent aria-[current]:bg-accent sm:flex-nowrap')}
         onClick={() => { setSelected(item.mapping_id); setCreating(false) }}>
         <StatusBadge status={item.status} />
         <span className="flex min-w-0 flex-1 basis-full items-center gap-3 sm:basis-auto sm:gap-6">
-          <IdentifierCell icon={<Database />} identifier={item.evidence.database.identifier} />
+          <IdentifierCell icon={<Database className="size-3.5" />} identifier={item.evidence.database.identifier} />
           <ArrowRight className="size-4 shrink-0 text-muted-foreground/70" />
-          <IdentifierCell icon={<FileText />} identifier={item.evidence.log.identifier} />
+          <IdentifierCell icon={<FileText className="size-3.5" />} identifier={item.evidence.log.identifier} />
         </span>
         <span className="flex w-full justify-end gap-2 text-[11px] text-muted-foreground sm:block sm:w-auto sm:text-right">v{item.version}<small className="block text-[10px] sm:mt-1">{stamp(item.updated_at)}</small></span>
-      </button>)}</div>
+      </Button>)}</div>
       {list.isLoading && <p className="p-8 text-center text-xs text-muted-foreground">연결 목록을 불러오고 있습니다…</p>}
       {!list.isLoading && !list.error && !rows.length && <div className="flex flex-col items-center gap-3 p-8 text-center text-xs text-muted-foreground"><Link2 className="size-6" /><p>아직 {status ? statuses[status] + ' 상태의 ' : ''}연결이 없습니다.</p><span>DB와 로그의 식별자를 선택해 첫 연결을 제안하세요.</span></div>}
       {list.hasNextPage && <div className="px-5 pb-5"><LoadMore disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>연결 더 보기</LoadMore></div>}
@@ -197,13 +198,13 @@ function IdentifierPicker({ project, title, sources, selected, choose, initialSe
     <form className="flex gap-1.5" onSubmit={searchSubmit}><Input aria-label={title + ' 값 검색'} value={draft} onChange={e => setDraft(e.target.value)} placeholder="정확한 식별자 값 (전체는 비워두세요)" maxLength={4096} className="bg-card text-xs md:text-xs" /><Button variant="outline" disabled={!source}>검색</Button></form>
     {query.error && <ErrorAlert message={query.error.message} />}
     <div className="grid max-h-72 gap-2 overflow-auto">
-      {query.data?.pages.flatMap(p => p.items).map(row => <button key={row.sequence} type="button"
-        className="relative grid w-full gap-1 rounded-md border bg-card py-2.5 pr-7 pl-3 text-left hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none aria-pressed:border-primary/50 aria-pressed:bg-accent"
+      {query.data?.pages.flatMap(p => p.items).map(row => <Button key={row.sequence} type="button" variant="ghost" size={null}
+        className={cn(rowButton, 'relative grid w-full gap-1 rounded-md border bg-card py-2.5 pr-7 pl-3 text-left hover:bg-accent focus-visible:border-border dark:hover:bg-accent aria-pressed:border-primary/50 aria-pressed:bg-accent aria-pressed:focus-visible:border-primary/50')}
         aria-pressed={selected?.sequence === row.sequence} onClick={() => choose(row)}>
         <span className="flex flex-wrap items-baseline justify-between gap-2"><strong className="text-sm font-semibold wrap-anywhere">{row.value}</strong><small className="text-[11px] wrap-anywhere text-muted-foreground">{row.namespace} · {row.field_path}</small></span>
         <span className="flex flex-wrap items-baseline justify-between gap-2 text-[11px] text-muted-foreground"><small>{row.record.event_type}</small><small>{stamp(row.record.time.at || row.record.time.from)}</small></span>
         {selected?.sequence === row.sequence && <Check className="absolute top-2.5 right-2 size-4 text-primary" />}
-      </button>)}
+      </Button>)}
       {query.isLoading && <Hint>식별자를 불러오는 중…</Hint>}
       {!query.isLoading && !query.error && !query.data?.pages[0]?.items.length && <Hint>식별자가 없습니다. 원천의 식별자 필드 설정과 수집 상태를 확인하세요.</Hint>}
     </div>
