@@ -63,7 +63,7 @@ export default function AppSidebar({ projects, project, selectProject, createPro
 }
 
 function ProjectSwitcher({ projects, project, select, create }: { projects: Project[]; project: string; select: (id: string) => void; create: () => void }) {
-  const { isMobile, state } = useSidebar()
+  const { isMobile, state, setOpenMobile } = useSidebar()
   const current = projects.find(p => p.project_id === project)
   const name = useRef<HTMLSpanElement>(null), [tip, setTip] = useState(false)
   // The full name shows only when the sidebar is collapsed or the name is cut off with an ellipsis.
@@ -88,18 +88,18 @@ function ProjectSwitcher({ projects, project, select, create }: { projects: Proj
       </Tooltip>
       <DropdownMenuContent className="w-(--radix-dropdown-menu-trigger-width) min-w-56" align="start" side={isMobile ? 'bottom' : 'right'} sideOffset={4}>
         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">프로젝트</DropdownMenuLabel>
-        {projects.map(p => <DropdownMenuCheckboxItem key={p.project_id} checked={p.project_id === project} onSelect={() => select(p.project_id)}>
+        {projects.map(p => <DropdownMenuCheckboxItem key={p.project_id} checked={p.project_id === project} onSelect={() => { select(p.project_id); setOpenMobile(false) }}>
           <span className="truncate">{p.name}</span>
         </DropdownMenuCheckboxItem>)}
         {projects.length > 0 && <DropdownMenuSeparator />}
-        <DropdownMenuItem onSelect={create}><Plus />프로젝트 만들기</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => { setOpenMobile(false); create() }}><Plus />프로젝트 만들기</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   </SidebarMenuItem></SidebarMenu>
 }
 
 function NavUser({ project, openAccess, logout }: { project: string; openAccess: () => void; logout: () => void }) {
-  const { isMobile } = useSidebar()
+  const { isMobile, setOpenMobile } = useSidebar()
   const { user } = useAuth(), { role } = usePermission(project)
   const [theme, setThemeChoice] = useState(getTheme)
   const initials = user.displayName.split(/\s+/).filter(Boolean).slice(0, 2).map(word => word[0].toUpperCase()).join('')
@@ -121,7 +121,7 @@ function NavUser({ project, openAccess, logout }: { project: string; openAccess:
       <DropdownMenuContent className="w-(--radix-dropdown-menu-trigger-width) min-w-56" align="end" side={isMobile ? 'bottom' : 'right'} sideOffset={4}>
         <DropdownMenuLabel className="flex items-center gap-2 font-normal">{identity}</DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={openAccess}><ShieldCheck />계정·권한</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => { setOpenMobile(false); openAccess() }}><ShieldCheck />계정·권한</DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">테마</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={theme} onValueChange={value => { setTheme(value as Theme); setThemeChoice(value as Theme) }}>
