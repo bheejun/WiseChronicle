@@ -12,7 +12,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb'
 import { Button } from '@/components/ui/button'
-import { Card, CardAction, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
@@ -22,7 +22,6 @@ import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Skeleton } from '@/components/ui/skeleton'
-import { rowButton } from '@/lib/row-button'
 import { toast } from 'sonner'
 
 // Workbenches and account settings load on first use, keeping them out of the initial bundle.
@@ -68,23 +67,17 @@ const useMedia = (query: MediaQueryList) => useSyncExternalStore(listener => {
   return () => query.removeEventListener('change', listener)
 }, () => query.matches)
 const kind: Record<string, string> = { LOG_ENTRY: '로그', STATE_SNAPSHOT: '관측 상태', TIME_MARKER: '시각 정보', VCS_COMMIT: '커밋', PLATFORM_EVENT: '플랫폼 이벤트' }
-const jobLabel: Record<string, string> = { PENDING: '대기', RUNNING: '수집 중', COMPLETED: '수집 완료', FAILED: '실패' }
-const jobTones: Record<string, string> = { COMPLETED: 'bg-success-surface text-success', RUNNING: 'bg-info-surface text-info', FAILED: 'bg-destructive-surface text-destructive' }
+const jobStatuses: Record<string, { label: string; icon: LucideIcon; tone: string }> = {
+  PENDING: { label: '대기', icon: Clock3, tone: 'bg-neutral-surface text-neutral' },
+  RUNNING: { label: '수집 중', icon: RefreshCw, tone: 'bg-info-surface text-info' },
+  COMPLETED: { label: '수집 완료', icon: Check, tone: 'bg-success-surface text-success' },
+  FAILED: { label: '실패', icon: AlertCircle, tone: 'bg-destructive-surface text-destructive' },
+}
+const jobStatus = (status: string) => jobStatuses[status] ?? { label: status, icon: Clock3, tone: 'bg-neutral-surface text-neutral' }
 const stamp = (date?: string) => date ? new Date(date).toLocaleString('ko-KR', { year: '2-digit', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) : '시각 미상'
-function SourceIcon({ type, size = 18 }: { type: string; size?: number }) { return type === 'POSTGRESQL' ? <Database size={size} /> : type === 'GIT' ? <GitBranch size={size} /> : <FileText size={size} /> }
-
-const newSourceTile = "flex min-h-[220px] flex-col items-center justify-center gap-4.5 rounded-xl border border-dashed border-border-strong bg-muted text-center text-muted-foreground transition-colors hover:bg-muted hover:text-muted-foreground focus-visible:border-border-strong dark:hover:bg-muted [&_svg:not([class*='size-'])]:size-[24px]"
-const panel = 'mb-6.5 overflow-hidden rounded-xl border bg-card'
-const toolbar = 'flex min-h-[81px] items-center justify-between gap-4.5 border-b px-6.5 py-5.5 max-[1150px]:flex-wrap max-[700px]:p-5'
-const sectionTitle = 'text-[14px] font-semibold tracking-[-0.2px]'
-const caption = 'mt-1.5 inline-block text-[10px] text-muted-foreground'
-const empty = 'flex min-h-[300px] flex-col items-center justify-center gap-4.5 px-5.5 py-18.5 text-center text-[12px] leading-[1.8] text-muted-foreground'
 const pre = 'max-h-80 overflow-auto rounded-md bg-muted p-3 font-mono text-xs wrap-anywhere whitespace-pre-wrap'
 const field = 'flex flex-col gap-2.5 text-[11px] text-secondary-foreground *:data-[slot=native-select-wrapper]:w-full'
 const formNote = 'rounded-md bg-muted p-3.5 text-[11px] leading-[1.9] text-muted-foreground'
-const Dot = () => <span className="mr-2 inline-block size-[6px] rounded-full bg-icon" />
-const KindBadge = ({ children }: { children: React.ReactNode }) =>
-  <Badge variant="outline" className="rounded-sm px-1.5 text-[9px] font-normal text-muted-foreground">{children}</Badge>
 
 export default function App() {
   const client = useQueryClient()
@@ -222,10 +215,69 @@ export default function App() {
           </SheetContent>
         </Sheet>}
         {project && tab === 'sources' && <>
-          <section className="mb-7.5 grid grid-cols-3 gap-5 max-[1150px]:grid-cols-2 max-[700px]:grid-cols-1">{sources.data?.map(source => <article className="rounded-xl border bg-card p-6.5" key={source.source_id}><div className="mb-5.5 flex items-center justify-between"><span className="grid size-12 place-items-center rounded-xl bg-secondary text-icon"><SourceIcon type={source.type} size={23} /></span><KindBadge>{sourceMeta(source.type).label}</KindBadge></div><h3 className="text-[15px] font-semibold">{source.name}</h3><p className="mt-1.5 text-[10px] text-muted-foreground/75">{source.source_id}</p><div className="my-6.5 text-[10px] text-muted-foreground">시간 기준 <strong className="ml-3.5 font-normal text-secondary-foreground">{String(source.config.timeField || source.config.updatedField || (source.type === 'GIT' ? 'committer time' : 'timestamp'))}</strong></div><div className="flex gap-2">{['POSTGRESQL', 'GIT'].includes(source.type) ? <><Button disabled={!admin || collect.isPending} onClick={() => collect.mutate({ id: source.source_id, mode: 'SNAPSHOT' })}>이력 수집 <ArrowUpRight /></Button>{source.type === 'POSTGRESQL' && <Button variant="outline" disabled={!admin || collect.isPending} onClick={() => collect.mutate({ id: source.source_id, mode: 'INCREMENTAL' })}>증분 수집</Button>}</> : <Button disabled={!admin} onClick={() => setDialog('upload')}><Upload />파일 가져오기</Button>}</div></article>)}<Button variant="ghost" size={null} disabled={!admin} className={cn(rowButton, newSourceTile)} onClick={() => setDialog('source')}><Plus size={24} /><strong className="text-[12px] text-secondary-foreground">새로운 원천 연결</strong><span className="text-[10px]">더 많은 기록으로 맥락을 넓히세요</span></Button></section>
-          <section className={panel}><div className={toolbar}><h2 className={sectionTitle}>수집 작업</h2><span className={caption}>수집 완료 후 이력 생성이 이어집니다</span></div><div className="overflow-auto"><Table className="text-[11px] [&_td]:border-t [&_td]:px-6.5 [&_td]:py-5 [&_td]:whitespace-normal [&_td]:text-secondary-foreground [&_th]:h-auto [&_th]:bg-muted/40 [&_th]:px-6.5 [&_th]:py-4 [&_th]:font-normal [&_th]:text-muted-foreground [&_tr]:border-b-0 [&_tr:hover]:bg-transparent"><TableHeader><TableRow><TableHead>원천</TableHead><TableHead>유형</TableHead><TableHead>상태</TableHead><TableHead>수집한 기록</TableHead><TableHead>작업 ID</TableHead></TableRow></TableHeader><TableBody>{jobs.data?.map(job => <TableRow key={job.job_id}><TableCell><strong className="font-medium text-foreground">{job.source_id}</strong>{job.error && <small className="mt-2 block max-w-[300px] leading-[1.7] text-destructive">{job.error}</small>}</TableCell><TableCell>{sourceMeta(job.source_type).label}</TableCell><TableCell><Badge className={cn('gap-1.5 rounded-sm border-0 bg-neutral-surface px-2 py-1 text-[9px] font-normal text-neutral [&>svg]:size-[12px]', jobTones[job.status])}>{job.status === 'COMPLETED' && <Check size={12} />}{jobLabel[job.status]}</Badge></TableCell><TableCell>{job.accepted_count.toLocaleString()}</TableCell><TableCell><code>{job.job_id.slice(0, 8)}</code></TableCell></TableRow>)}</TableBody></Table>{!jobs.data?.length && <div className={cn(empty, 'min-h-[120px] p-8.5')}>아직 수집 작업이 없습니다.</div>}</div></section>
+          <section className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {sources.isLoading && Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-52 rounded-xl" />)}
+            {sources.data?.map(source => <Card key={source.source_id} className="gap-4">
+              <CardHeader>
+                <div className="flex min-w-0 items-center gap-3">
+                  <SourceMark type={source.type} className="size-10 rounded-lg [&_svg]:size-5" />
+                  <div className="min-w-0 space-y-1.5">
+                    <CardTitle role="heading" aria-level={3} className="truncate">{source.name}</CardTitle>
+                    <CardDescription className="truncate font-mono text-xs">{source.source_id}</CardDescription>
+                  </div>
+                </div>
+                <CardAction><Badge variant="outline" className="font-normal text-muted-foreground">{sourceMeta(source.type).label}</Badge></CardAction>
+              </CardHeader>
+              <CardContent className="flex items-baseline justify-between gap-4">
+                <span className="shrink-0 text-muted-foreground">시간 기준</span>
+                <span className="truncate font-mono text-xs">{String(source.config.timeField || source.config.updatedField || (source.type === 'GIT' ? 'committer time' : 'timestamp'))}</span>
+              </CardContent>
+              <CardFooter className="mt-auto gap-2">{['POSTGRESQL', 'GIT'].includes(source.type) ? <>
+                <Button size="sm" disabled={!admin || collect.isPending} onClick={() => collect.mutate({ id: source.source_id, mode: 'SNAPSHOT' })}>이력 수집 <ArrowUpRight /></Button>
+                {source.type === 'POSTGRESQL' && <Button size="sm" variant="outline" disabled={!admin || collect.isPending} onClick={() => collect.mutate({ id: source.source_id, mode: 'INCREMENTAL' })}>증분 수집</Button>}
+              </> : <Button size="sm" disabled={!admin} onClick={() => setDialog('upload')}><Upload />파일 가져오기</Button>}</CardFooter>
+            </Card>)}
+            <Button variant="outline" disabled={!admin} onClick={() => setDialog('source')}
+              className="h-auto min-h-52 flex-col gap-2 rounded-xl border-dashed bg-transparent p-6 whitespace-normal text-muted-foreground shadow-none hover:bg-muted/50 dark:bg-transparent dark:hover:bg-muted/50">
+              <span className="flex size-10 items-center justify-center rounded-full bg-muted"><Plus /></span>
+              <span className="text-foreground">새로운 원천 연결</span>
+              <span className="text-xs font-normal">더 많은 기록으로 맥락을 넓히세요</span>
+            </Button>
+          </section>
+          <Card className="gap-0 overflow-hidden py-0">
+            <SectionHeader title="수집 작업" description="수집 완료 후 이력 생성이 이어집니다" />
+            {jobs.data?.length ? <Table>
+              <TableHeader className="bg-muted/50"><TableRow className="hover:bg-transparent">
+                <TableHead className="pl-4 md:pl-6">원천</TableHead><TableHead>유형</TableHead><TableHead>상태</TableHead><TableHead className="text-right">수집한 기록</TableHead><TableHead className="pr-4 md:pr-6">작업 ID</TableHead>
+              </TableRow></TableHeader>
+              <TableBody>{jobs.data.map(job => {
+                const status = jobStatus(job.status)
+                return <TableRow key={job.job_id}>
+                  <TableCell className="pl-4 md:pl-6"><span className="font-medium">{job.source_id}</span>{job.error && <span className="mt-1 block max-w-xs text-xs whitespace-normal text-destructive">{job.error}</span>}</TableCell>
+                  <TableCell>{sourceMeta(job.source_type).label}</TableCell>
+                  <TableCell><Badge className={cn('border-transparent font-normal', status.tone)}><status.icon />{status.label}</Badge></TableCell>
+                  <TableCell className="text-right tabular-nums">{job.accepted_count.toLocaleString()}</TableCell>
+                  <TableCell className="pr-4 md:pr-6"><code className="font-mono text-xs text-muted-foreground">{job.job_id.slice(0, 8)}</code></TableCell>
+                </TableRow>
+              })}</TableBody>
+            </Table> : <p className="px-4 py-10 text-center text-muted-foreground">아직 수집 작업이 없습니다.</p>}
+          </Card>
         </>}
-        {project && tab === 'journal' && <section className={panel}><div className={toolbar}><h2 className={sectionTitle}>플랫폼 이벤트</h2><span className={caption}>서비스별 저널 · 표시 시각 순서</span></div><div>{journal.isLoading ? <div className={empty}>저널을 불러오는 중…</div> : journal.data?.map(event => <details key={event.record_id} className="border-b px-5.5"><summary className="flex cursor-pointer list-none items-center gap-3.5 py-5.5 text-[11px] max-[700px]:flex-wrap max-[700px]:gap-2.5"><span className="grid size-[30px] place-items-center rounded-full border text-icon-muted"><Clock3 size={16} /></span><strong className="font-medium">{event.event_type}</strong><span className="inline-block text-[9px] text-muted-foreground max-[700px]:text-[8px]">{event.source.id} · #{event.project_revision}</span><time className="ml-auto text-[10px] text-muted-foreground/75 max-[700px]:-mt-0.5 max-[700px]:w-full max-[700px]:pl-11">{stamp(event.recorded_at)}</time></summary><pre className={cn(pre, 'mb-5.5 max-h-[500px]')}>{JSON.stringify(event, null, 2)}</pre></details>)}{journal.data?.length === 0 && <div className={empty}>기록된 플랫폼 이벤트가 없습니다.</div>}</div></section>}
+        {project && tab === 'journal' && <Card className="gap-0 overflow-hidden py-0">
+          <SectionHeader title="플랫폼 이벤트" description="서비스별 저널 · 표시 시각 순서" />
+          {journal.isLoading ? <ListSkeleton label="저널을 불러오는 중…" /> : journal.data?.length === 0 ? <p className="px-4 py-10 text-center text-muted-foreground">기록된 플랫폼 이벤트가 없습니다.</p> : <div className="divide-y">{journal.data?.map(event => <details key={event.record_id} className="group">
+            <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/50 md:px-6 [&::-webkit-details-marker]:hidden">
+              <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" />
+              <span className="hidden size-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground sm:flex"><Clock3 className="size-4" /></span>
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="truncate font-medium">{event.event_type}</span>
+                <span className="flex flex-wrap gap-x-2 text-xs text-muted-foreground"><span>{event.source.id} · #{event.project_revision}</span><time className="tabular-nums sm:hidden">{stamp(event.recorded_at)}</time></span>
+              </span>
+              <time className="hidden shrink-0 text-xs text-muted-foreground tabular-nums sm:block">{stamp(event.recorded_at)}</time>
+            </summary>
+            <div className="px-4 pb-4 md:px-6"><pre className={cn(pre, 'max-h-125')}>{JSON.stringify(event, null, 2)}</pre></div>
+          </details>)}</div>}
+        </Card>}
         {project && tab === 'mappings' && <Suspense fallback={loading}><MappingWorkbench key={project} project={project} sources={sources.data || []} openEntity={id => { setEntitySelection(id); setTab('entities') }} /></Suspense>}
         {project && tab === 'entities' && <Suspense fallback={loading}><EntityWorkbench key={project} project={project} sources={sources.data || []} initialEntity={entitySelection} /></Suspense>}
         <footer className="flex flex-wrap justify-between gap-x-4 gap-y-1 border-t pt-4 text-xs text-muted-foreground"><span>WiseChronicle</span><span>모든 해석은 근거에서 시작됩니다.</span></footer>
