@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { Activity, ChevronsUpDown, Clock3, Database, Layers3, Link2, LogOut, Monitor, Moon, Plus, ShieldCheck, Sun } from 'lucide-react'
 import { roleNames, useAuth, usePermission } from './Auth'
-import { getTheme, setTheme } from '@/lib/theme'
+import { setTheme, useTheme } from '@/lib/theme'
 import type { Theme } from '@/lib/theme'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import {
@@ -101,7 +101,7 @@ function ProjectSwitcher({ projects, project, select, create }: { projects: Proj
 function NavUser({ project, openAccess, logout }: { project: string; openAccess: () => void; logout: () => void }) {
   const { isMobile, setOpenMobile } = useSidebar()
   const { user } = useAuth(), { role } = usePermission(project)
-  const [theme, setThemeChoice] = useState(getTheme)
+  const theme = useTheme()
   const initials = user.displayName.split(/\s+/).filter(Boolean).slice(0, 2).map(word => word[0].toUpperCase()).join('')
   const roleName = roleNames[role] || '프로젝트를 선택하세요'
   const identity = <>
@@ -124,7 +124,7 @@ function NavUser({ project, openAccess, logout }: { project: string; openAccess:
         <DropdownMenuItem onSelect={() => { setOpenMobile(false); openAccess() }}><ShieldCheck />계정·권한</DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">테마</DropdownMenuLabel>
-        <DropdownMenuRadioGroup value={theme} onValueChange={value => { setTheme(value as Theme); setThemeChoice(value as Theme) }}>
+        <DropdownMenuRadioGroup value={theme} onValueChange={value => setTheme(value as Theme)}>
           {themes.map(item => <DropdownMenuRadioItem key={item.value} value={item.value}><item.icon />{item.label}</DropdownMenuRadioItem>)}
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />

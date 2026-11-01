@@ -1,12 +1,9 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Activity, ArrowUpRight, Check, ChevronRight, Clock3, Database, FileText, GitBranch, Layers3, Plus, RefreshCw, Upload, X, AlertCircle } from 'lucide-react'
 import { api, command } from './api'
-import MappingWorkbench from './MappingWorkbench'
-import EntityWorkbench from './EntityWorkbench'
 import { useAuth, usePermission } from './Auth'
-import AccessSettings from './AccessSettings'
 import AppSidebar, { tabs } from './AppSidebar'
 import type { Tab } from './AppSidebar'
 import { cn } from '@/lib/utils'
@@ -20,7 +17,14 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Separator } from '@/components/ui/separator'
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Skeleton } from '@/components/ui/skeleton'
 import { rowButton } from '@/lib/row-button'
+
+// Workbenches and account settings load on first use, keeping them out of the initial bundle.
+const MappingWorkbench = lazy(() => import('./MappingWorkbench'))
+const EntityWorkbench = lazy(() => import('./EntityWorkbench'))
+const AccessSettings = lazy(() => import('./AccessSettings'))
+const loading = <Skeleton className="h-64 w-full rounded-xl" />
 
 type Project = { project_id: string; name: string; revision: number }
 type Source = { source_id: string; name: string; type: string; config: Record<string, unknown> }
@@ -154,12 +158,12 @@ export default function App() {
           <section className={panel}><div className={toolbar}><h2 className={sectionTitle}>수집 작업</h2><span className={caption}>수집 완료 후 이력 생성이 이어집니다</span></div><div className="overflow-auto"><Table className="text-[11px] [&_td]:border-t [&_td]:px-6.5 [&_td]:py-5 [&_td]:whitespace-normal [&_td]:text-secondary-foreground [&_th]:h-auto [&_th]:bg-muted/40 [&_th]:px-6.5 [&_th]:py-4 [&_th]:font-normal [&_th]:text-muted-foreground [&_tr]:border-b-0 [&_tr:hover]:bg-transparent"><TableHeader><TableRow><TableHead>원천</TableHead><TableHead>유형</TableHead><TableHead>상태</TableHead><TableHead>수집한 기록</TableHead><TableHead>작업 ID</TableHead></TableRow></TableHeader><TableBody>{jobs.data?.map(job => <TableRow key={job.job_id}><TableCell><strong className="font-medium text-foreground">{job.source_id}</strong>{job.error && <small className="mt-2 block max-w-[300px] leading-[1.7] text-destructive">{job.error}</small>}</TableCell><TableCell>{label[job.source_type]}</TableCell><TableCell><Badge className={cn('gap-1.5 rounded-sm border-0 bg-neutral-surface px-2 py-1 text-[9px] font-normal text-neutral [&>svg]:size-[12px]', jobTones[job.status])}>{job.status === 'COMPLETED' && <Check size={12} />}{jobLabel[job.status]}</Badge></TableCell><TableCell>{job.accepted_count.toLocaleString()}</TableCell><TableCell><code>{job.job_id.slice(0, 8)}</code></TableCell></TableRow>)}</TableBody></Table>{!jobs.data?.length && <div className={cn(empty, 'min-h-[120px] p-8.5')}>아직 수집 작업이 없습니다.</div>}</div></section>
         </>}
         {project && tab === 'journal' && <section className={panel}><div className={toolbar}><h2 className={sectionTitle}>플랫폼 이벤트</h2><span className={caption}>서비스별 저널 · 표시 시각 순서</span></div><div>{journal.isLoading ? <div className={empty}>저널을 불러오는 중…</div> : journal.data?.map(event => <details key={event.record_id} className="border-b px-5.5"><summary className="flex cursor-pointer list-none items-center gap-3.5 py-5.5 text-[11px] max-[700px]:flex-wrap max-[700px]:gap-2.5"><span className="grid size-[30px] place-items-center rounded-full border text-icon-muted"><Clock3 size={16} /></span><strong className="font-medium">{event.event_type}</strong><span className="inline-block text-[9px] text-muted-foreground max-[700px]:text-[8px]">{event.source.id} · #{event.project_revision}</span><time className="ml-auto text-[10px] text-muted-foreground/75 max-[700px]:-mt-0.5 max-[700px]:w-full max-[700px]:pl-11">{stamp(event.recorded_at)}</time></summary><pre className={cn(pre, 'mb-5.5 max-h-[500px]')}>{JSON.stringify(event, null, 2)}</pre></details>)}{journal.data?.length === 0 && <div className={empty}>기록된 플랫폼 이벤트가 없습니다.</div>}</div></section>}
-        {project && tab === 'mappings' && <MappingWorkbench key={project} project={project} sources={sources.data || []} openEntity={id => { setEntitySelection(id); setTab('entities') }} />}
-        {project && tab === 'entities' && <EntityWorkbench key={project} project={project} sources={sources.data || []} initialEntity={entitySelection} />}
+        {project && tab === 'mappings' && <Suspense fallback={loading}><MappingWorkbench key={project} project={project} sources={sources.data || []} openEntity={id => { setEntitySelection(id); setTab('entities') }} /></Suspense>}
+        {project && tab === 'entities' && <Suspense fallback={loading}><EntityWorkbench key={project} project={project} sources={sources.data || []} initialEntity={entitySelection} /></Suspense>}
         <footer className="flex flex-wrap justify-between gap-x-4 gap-y-1 pt-6 text-xs text-muted-foreground">WiseChronicle <span>모든 해석은 근거에서 시작됩니다.</span></footer>
       </div>
     </SidebarInset>
-    {accessOpen && <AccessSettings project={project} close={() => setAccessOpen(false)} />}
+    {accessOpen && <Suspense fallback={null}><AccessSettings project={project} close={() => setAccessOpen(false)} /></Suspense>}
     {dialog && <FormDialog type={dialog} base={base} sources={sources.data || []} close={() => setDialog(null)} done={(message, id) => { setNotice(message); setDialog(null); if (id) setProject(id); void client.invalidateQueries() }} />}
   </SidebarProvider>
 }
