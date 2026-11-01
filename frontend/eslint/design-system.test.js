@@ -45,7 +45,7 @@ tester.run('no-arbitrary-value', rule('no-arbitrary-value'), {
   invalid: [
     { code: "const c = 'bg-[#223348]'", errors: [{ message: 'bg-[#223348]: 하드코딩된 색입니다. 대신 bg-foreground를 쓰세요(토큰 --foreground).' }] },
     // App.tsx sidebar before tokens existed for it
-    { code: "const c = 'max-[700px]:text-[#e6edf7]'", errors: [{ message: /^max-\[700px\]:text-\[#e6edf7\]: 하드코딩된 색입니다. 대신 ui.css 토큰을 쓰세요. 가장 가까운 것은 text-/ }] },
+    { code: "const c = 'max-[700px]:text-[#abcdef]'", errors: [{ message: /^max-\[700px\]:text-\[#abcdef\]: 하드코딩된 색입니다. 대신 ui.css 토큰을 쓰세요. 가장 가까운 것은 text-/ }] },
     { code: "const c = `p-[13px] ${x}`", errors: [{ message: 'p-[13px]: 하드코딩된 간격입니다. 대신 p-3.5를 쓰세요(spacing 1단계 = 3.5px).' }] },
     { code: "const c = '-mt-[7px]'", errors: [{ message: '-mt-[7px]: 하드코딩된 간격입니다. 대신 -mt-2를 쓰세요(spacing 1단계 = 3.5px).' }] },
     { code: "const c = 'rounded-[9px]'", errors: [{ message: 'rounded-[9px]: 하드코딩된 radius입니다. 대신 rounded-xl를 쓰세요(radius 토큰 --radius-xl).' }] },

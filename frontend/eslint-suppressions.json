@@ -1,11 +1,5 @@
 {
   "src/App.tsx": {
-    "design-system/no-arbitrary-value": {
-      "count": 34
-    },
-    "design-system/no-color-literal": {
-      "count": 2
-    },
     "design-system/no-raw-element": {
       "count": 6
     }
@@ -18,11 +12,6 @@
   "src/MappingWorkbench.tsx": {
     "design-system/no-raw-element": {
       "count": 2
-    }
-  },
-  "src/components/ui/dialog.tsx": {
-    "design-system/no-arbitrary-value": {
-      "count": 1
     }
   }
 }
