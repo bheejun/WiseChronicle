@@ -171,7 +171,7 @@
 
 @layer base {
   * { @apply border-border outline-ring/50; }
-  body { @apply bg-background font-sans text-foreground; }
+  body { @apply bg-background font-sans text-sm text-foreground; }
   button:not(:disabled), [role='button']:not(:disabled) { cursor: pointer; }
   /* Native inputs and selects show their value in this color instead of inheriting a muted label color. */
   input, select { @apply text-secondary-foreground; }
