@@ -95,11 +95,11 @@ python scripts/validate-contracts.py
 
 웹의 **대상 매핑 → 연결 제안 만들기**에서 DB와 로그의 식별자를 선택하고 이유를 입력합니다. 제안 상세에서 원본·시간 의미를 확인한 후 승인 또는 거절할 수 있습니다. 승인한 연결은 이유를 남기고 철회할 수 있으며, 거절·철회 후 재검토는 새로운 제안으로 진행합니다.
 
-브라우저에서 제안·승인, 390px iframe viewport에서 근거 카드와 승인 철회를 확인했습니다. [대상 매핑 검토 화면](docs/screenshots/mapping-review.png).
+화면은 `npm run ui-check`([frontend/ui-checks](frontend/ui-checks/README.md))로 라이트·다크와 1440px·390px에서 확인합니다. [대상 매핑 검토 화면](docs/screenshots/mapping-review.png).
 
 `sh scripts/recovery-check.sh`는 history·normalizer 컨테이너를 중지한 동안 수집을 완료하고, 재시작 후 Kafka backlog가 반영되는지 확인합니다. 먼저 `smoke.mjs`를 실행해야 합니다.
 
-데스크톱 및 390px iframe viewport에서 반응형 화면과 메뉴를 확인했습니다. [타임라인 화면](docs/screenshots/timeline.png), [모바일 화면](docs/screenshots/mobile.png).
+[타임라인 화면](docs/screenshots/timeline.png), [모바일 화면](docs/screenshots/mobile.png), [다크 모드](docs/screenshots/dark.png), [대상 타임라인·라벨](docs/screenshots/entity-timeline.png), [계정·권한](docs/screenshots/project-access.png).
 
 ### 사용자 권한과 재시작 검증
 
@@ -121,7 +121,6 @@ backend/
   ingestion-service/        업로드·작업 API, 유형별 수집 워커
   history-service/          정규화, 공통 이력, 스냅샷 조회, 원본 근거
   mapping-service/          대상 연결·통합 타임라인, 기록 라벨·철회, 불변 판단 저널
-  local-kafka/              (이전 Windows 네이티브 실행용 Kafka, 현재 미사용)
 contracts/                  공통 TemporalRecord JSON Schema
 fixtures/                   JSONL·CSV 예제(테스트 Git 저장소는 init 서비스가 볼륨에 생성)
 infra/postgres/             로컬 DB 초기화

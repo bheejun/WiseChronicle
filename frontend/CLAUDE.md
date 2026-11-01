@@ -17,3 +17,5 @@
 위반은 허용 목록에 넣지 않고 코드를 고칩니다(`--suppress-all` 금지). 고칠 수 없을 때만 위 표의 예외 주석을 씁니다.
 
 규칙 자체를 바꾸면 `npm run test:lint-rules`의 사례도 함께 고칩니다.
+
+화면을 바꾸면 실행 중인 앱에 `npm run ui-check`를 돌려 라이트·다크와 1440px·390px 동작을 확인합니다([ui-checks/README.md](ui-checks/README.md)).
