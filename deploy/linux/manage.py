@@ -91,7 +91,7 @@ def validate_config(config):
     uuid.UUID(config["WC_INSTALLATION_ID"])
     if not re.fullmatch(r"[A-Za-z0-9_-]{22}", config["WC_KAFKA_CLUSTER_ID"]):
         fail("Invalid Kafka cluster ID.")
-    if not set(config["WC_COLLECTOR_TYPES"].split(",")) <= {"LOG_FILE", "CSV", "GIT", "POSTGRESQL"}:
+    if not set(config["WC_COLLECTOR_TYPES"].split(",")) <= {"LOG_FILE", "CSV", "GIT", "POSTGRESQL", "API"}:
         fail("Unsupported collector type.")
     if not config["WC_SOURCE_DB_URL"].startswith("jdbc:postgresql://") or re.search(r"(?i)(password=|user=|@)", config["WC_SOURCE_DB_URL"]):
         fail("Use a PostgreSQL JDBC URL without embedded credentials; put the password in its secret file.")
@@ -106,7 +106,7 @@ def defaults(project, host, bind, port, admin, state):
     result = {"WC_PROJECT_NAME": valid_project(project), "WC_HOST": valid_host(host), "WC_BIND_IP": bind,
               "WC_HTTPS_PORT": str(port), "WC_ADMIN_USER": admin, "WC_INSTALLATION_ID": str(uuid.uuid4()),
               "WC_KAFKA_CLUSTER_ID": base64.urlsafe_b64encode(uuid.uuid4().bytes).decode().rstrip("="),
-              "WC_COLLECTOR_TYPES": "LOG_FILE,CSV", "WC_SOURCE_DB_URL": "jdbc:postgresql://disabled.invalid:5432/disabled",
+              "WC_COLLECTOR_TYPES": "LOG_FILE,CSV,API", "WC_SOURCE_DB_URL": "jdbc:postgresql://disabled.invalid:5432/disabled",
               "WC_SOURCE_DB_USER": "disabled", "WC_GIT_PATH": str(state / "git")}
     for name in SERVICES:
         result["WC_IMAGE_" + name.upper()] = f"wisechronicle/{name}:{VERSION}"
@@ -353,7 +353,7 @@ class Installation:
         self.config["WC_INSTALLATION_ID"] = str(uuid.uuid4())
         # External sources must be deliberately reconnected after recovery, never resumed blindly.
         self.config["WC_GIT_PATH"] = str(self.state / "git")
-        self.config["WC_COLLECTOR_TYPES"] = "LOG_FILE,CSV"
+        self.config["WC_COLLECTOR_TYPES"] = "LOG_FILE,CSV,API"
         self.config["WC_SOURCE_DB_URL"] = "jdbc:postgresql://disabled.invalid:5432/disabled"
         self.config["WC_SOURCE_DB_USER"] = "disabled"
         self.config["WC_BIND_IP"] = "127.0.0.1"

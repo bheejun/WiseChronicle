@@ -63,7 +63,7 @@ wc:
   raw-topics: ${RAW_TOPICS:wc.raw.log.v1,wc.raw.csv.v1,wc.raw.db.v1,wc.raw.git.v1}
   collector:
     enabled: ${COLLECTOR_ENABLED:true}
-    types: ${COLLECTOR_TYPES:LOG_FILE,CSV,POSTGRESQL,GIT}
+    types: ${COLLECTOR_TYPES:LOG_FILE,CSV,POSTGRESQL,GIT,API}
   source-db:
     url: ${SOURCE_DB_URL:jdbc:postgresql://127.0.0.1:55433/wc_fixture}
     username: ${SOURCE_DB_USER:wc_reader}

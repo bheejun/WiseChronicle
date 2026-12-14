@@ -14,6 +14,23 @@ import org.springframework.web.multipart.MultipartFile;
 public class IngestionController {
     private final Jobs jobs; private final BlobStore blobs; private final org.springframework.jdbc.core.JdbcTemplate db;
     public IngestionController(Jobs jobs,BlobStore blobs,org.springframework.jdbc.core.JdbcTemplate db) { this.jobs=jobs;this.blobs=blobs;this.db=db; }
+    @PostMapping(value="/sources/{source}/push",consumes={"application/json","application/x-ndjson"})
+    public ResponseEntity<?> push(@PathVariable String project,@PathVariable String source,
+            @RequestHeader("Idempotency-Key") String command,jakarta.servlet.http.HttpServletRequest request) throws IOException {
+        ApiException.id(command);
+        var definition=jobs.source(project,source);
+        ApiException.require("API".equals(definition.get("type")),400,"API 원천만 이벤트를 수신할 수 있습니다.");
+        byte[] bytes=request.getInputStream().readNBytes(4_000_001);
+        ApiException.require(bytes.length<=4_000_000,413,"요청당 최대 4 MB입니다.");
+        boolean lines=request.getContentType().toLowerCase(Locale.ROOT).startsWith("application/x-ndjson");
+        PushRecords.parse(bytes,lines,Json.map(definition.get("config")));
+        String sha=Json.sha(bytes),key=Json.id(project)+"/"+Json.id(source)+"/push/"+sha;
+        Path temporary=Files.createTempFile("wisechronicle-push-",".data");
+        try { Files.write(temporary,bytes); blobs.put(key,temporary); }
+        finally { Files.deleteIfExists(temporary); }
+        var job=jobs.create(project,source,definition,key,Json.id(command,sha),command,lines?"NDJSON":"JSON");
+        return ResponseEntity.accepted().header("Location","/api/v1/projects/"+project+"/jobs/"+job.get("job_id")).body(job);
+    }
     @PostMapping(value="/sources/{source}/uploads",consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<?> upload(@PathVariable String project,@PathVariable String source,@RequestPart("file") MultipartFile file,@RequestHeader("Idempotency-Key") String command) throws Exception {
         ApiException.id(command);

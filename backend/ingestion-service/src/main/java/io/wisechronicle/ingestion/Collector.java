@@ -50,6 +50,7 @@ public class Collector {
                 switch(job.get("source_type").toString()) {
                     case "POSTGRESQL" -> database(job,sink);
                     case "GIT" -> git(sink);
+                    case "API" -> push(job,sink);
                     default -> file(job,sink);
                 }
                 sink.flush();
@@ -89,6 +90,13 @@ public class Collector {
         var valid=db.queryForList("SELECT job_id FROM collection_job WHERE job_id=? AND owner=? AND fencing_token=? AND status='RUNNING' AND lease_until>now() FOR UPDATE",
             job.get("job_id"),owner,job.get("fencing_token"));
         ApiException.require(!valid.isEmpty(),409,"Collection lease lost");
+    }
+    private void push(Map<String,Object> job,Sink sink) throws IOException {
+        try(var input=blobs.open(job.get("input_key").toString())) {
+            var records=PushRecords.parse(input.readNBytes(4_000_001),"NDJSON".equals(job.get("mode")),Json.object(job.get("source_config").toString()));
+            long ordinal=0;
+            for(var record:records) sink.add(++ordinal,record,Map.of("record_ordinal",ordinal),Json.write(record),null);
+        }
     }
     private void file(Map<String,Object> job,Sink sink) throws IOException {
         try(var input=new InputStreamReader(blobs.open(job.get("input_key").toString()),StandardCharsets.UTF_8);

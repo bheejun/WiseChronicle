@@ -43,7 +43,7 @@ GRANT SELECT ON ALL TABLES IN SCHEMA public TO wc_reader;
     with tempfile.TemporaryFile() as handle:
         handle.write(sql.encode()); handle.seek(0)
         installation.dc("exec", "-T", "postgres", "psql", "-q", "-U", "postgres", "-v", "ON_ERROR_STOP=1", stdin=handle)
-    installation.config["WC_COLLECTOR_TYPES"] = "LOG_FILE,CSV,POSTGRESQL,GIT"
+    installation.config["WC_COLLECTOR_TYPES"] = "LOG_FILE,CSV,POSTGRESQL,GIT,API"
     installation.config["WC_SOURCE_DB_URL"] = "jdbc:postgresql://postgres:5432/wc_fixture"
     installation.config["WC_SOURCE_DB_USER"] = "wc_reader"
     installation.config["WC_GIT_PATH"] = str(ROOT / "fixtures/git")

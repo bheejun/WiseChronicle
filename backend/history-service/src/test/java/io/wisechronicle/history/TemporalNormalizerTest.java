@@ -7,6 +7,17 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.*;
 
 class TemporalNormalizerTest {
+    @Test void cdcDeletionIdentifiesBeforeAndSnapshotDoesNotInferHistory() {
+        var batch=new HashMap<>(batch("API"));
+        batch.put("source_config",Map.of("format","CDC","idFields",Map.of("id","orders.id")));
+        var deletion=TemporalNormalizer.normalize(batch,raw(Map.of("op","d","before",Map.of("id","O-7")))).getFirst();
+        assertThat(deletion).containsEntry("operation","DELETE").containsEntry("kind","STATE_CHANGE");
+        assertThat(Json.map(deletion.get("time"))).containsEntry("shape","UNKNOWN");
+        assertThat(Json.map(((List<?>)deletion.get("identifiers")).getFirst())).containsEntry("field_path","/before/id").containsEntry("value","O-7");
+        var snapshot=TemporalNormalizer.normalize(batch,raw(Map.of("op","r","after",Map.of("id","O-7"),"timestamp","2000-01-01T00:00:00Z"))).getFirst();
+        assertThat(snapshot).containsEntry("kind","STATE_SNAPSHOT");
+        assertThat(Json.map(snapshot.get("time"))).containsEntry("basis","OBSERVATION").containsEntry("at","2026-10-20T14:00:00Z");
+    }
     Map<String,Object> batch(String type) {
         return Map.of("project_id","p1","source_id","s1","source_type",type,
             "source_config",Map.of("timezone","Asia/Seoul","idFields",Map.of("id","orders.id")));

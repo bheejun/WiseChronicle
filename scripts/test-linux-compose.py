@@ -42,7 +42,7 @@ with tempfile.TemporaryDirectory(prefix="wc-compose-check-") as temporary:
         assert services["web"]["ports"][0]["host_ip"] == "127.0.0.1"
         assert not services["web"].get("secrets")
         assert services["control"]["environment"]["WC_COOKIE_SECURE"] == "true"
-        assert services["ingestion"]["environment"]["COLLECTOR_TYPES"] == "LOG_FILE,CSV"
+        assert services["ingestion"]["environment"]["COLLECTOR_TYPES"] == "LOG_FILE,CSV,API"
         assert model["networks"]["backend"]["internal"] is True
         assert len(model["volumes"]) == 3
         assert len(model["secrets"]) == 9

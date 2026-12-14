@@ -1,6 +1,56 @@
 import { assert, eachCombination, goTab, login, signIn, switchProject } from './lib.mjs'
 
-const tabs = ['이력 타임라인', '데이터 원천', '대상 매핑', '대상 타임라인', '플랫폼 저널']
+const tabs = ['이력 타임라인', '데이터 원천', '자원 탐색', '객체 관리', '검수 · 데이터셋', '대상 매핑', '대상 타임라인', '플랫폼 저널']
+
+export async function studio(browser) {
+  await eachCombination(browser, 'studio', async s => {
+    const { page } = s
+    await signIn(page)
+    if (process.env.UI_STUDIO_PROJECT) await switchProject(s, process.env.UI_STUDIO_PROJECT)
+    await goTab(s, '자원 탐색')
+    const graph = page.getByRole('group', {name:/수집 원천과 기록/})
+    await graph.waitFor()
+    if (process.env.UI_STUDIO_PROJECT) await graph.getByRole('button', { name: /연결 대상 온라인 주문 123/ }).waitFor()
+    await s.shot('overview')
+    await s.shot('flow',true)
+    assert.equal(await s.overflow(),0,'flow overflow')
+    const first = graph.getByRole('button').first()
+    await first.click()
+    assert.equal(await first.getAttribute('aria-pressed'),'true')
+    await page.getByRole('list').filter({has:page.locator('li button')}).last().getByRole('button').first().click()
+    await page.getByText('원본과 체크섬').waitFor()
+    await s.shot('evidence')
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(450)
+    if (process.env.UI_STUDIO_PROJECT) {
+      const day = page.getByRole('group',{name:'기록 날짜'}).getByRole('button').nth(1)
+      await day.click()
+      assert.equal(await day.getAttribute('aria-pressed'),'true')
+      await page.getByRole('button',{name:'전체 날짜'}).click()
+      await graph.getByRole('button', { name: /연결 대상 온라인 주문 123/ }).click()
+      await page.getByRole('button', { name: '객체 관계와 이력' }).click()
+      await page.getByRole('heading',{name:'온라인 주문 123'}).waitFor()
+      await page.getByRole('heading',{name:/승인된 연결 이력 · [1-9]/}).waitFor()
+    } else await goTab(s,'객체 관리')
+    await s.shot('objects',true)
+    assert.equal(await s.overflow(),0,'object overflow')
+    await page.getByRole('button',{name:'유형 만들기'}).click()
+    await page.getByRole('button',{name:'필드 추가'}).click()
+    await page.getByLabel('필드 이름 1').waitFor()
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(450)
+    await goTab(s,'검수 · 데이터셋')
+    await page.getByRole('group',{name:'검수 상태'}).getByRole('button',{name:'승인'}).click()
+    if (process.env.UI_STUDIO_PROJECT) {
+      await page.getByRole('checkbox').first().check()
+      await page.getByLabel('데이터셋 이름').fill('결제 복구 사례')
+      assert.ok(await page.getByRole('button',{name:'1건 발행'}).isEnabled())
+      await page.getByText('JSONL 다운로드').first().waitFor()
+    }
+    await s.shot('publish',true)
+    assert.equal(await s.overflow(),0,'review overflow')
+  })
+}
 
 export async function shell(browser) {
   await eachCombination(browser, 'shell', async s => {

@@ -10,7 +10,7 @@ import subprocess
 import tarfile
 
 ROOT = Path(__file__).resolve().parent.parent
-SKIP = {"target", "node_modules", "dist", ".git", ".local", ".tools", "__pycache__", ".idea"}
+SKIP = {"target", "node_modules", "dist", ".git", ".local", ".tools", "__pycache__", ".idea", "ui-check-output"}
 
 
 def entries():
@@ -27,7 +27,7 @@ def entries():
             if path.is_symlink():
                 raise ValueError(f"Refusing symlink in release source: {relative}")
             yield "source/" + relative.as_posix(), path
-    for filename in ("operating-policy.md", "linux-installation.md", "capacity-planning.md"):
+    for filename in ("operating-policy.md", "linux-installation.md", "capacity-planning.md", "resource-studio.md"):
         yield "docs/" + filename, ROOT / "docs" / filename
 
 

@@ -21,7 +21,7 @@ public class Annotations {
     private String reason(String text) {
         ApiException.require(text!=null&&!text.isBlank()&&text.length()<=2000,400,"라벨 판단의 이유를 1~2000자로 입력하세요."); return text.strip();
     }
-    private Map<String,Object> receipt(String project,String command,String hash) {
+    Map<String,Object> receipt(String project,String command,String hash) {
         ApiException.id(project); ApiException.id(command);
         var rows=db.queryForList("SELECT request_hash,result FROM annotation_receipt WHERE project_id=? AND command_id=?",project,command);
         if(rows.isEmpty()) return null;
@@ -111,7 +111,7 @@ public class Annotations {
         if(!id.isBlank()) ApiException.id(id);
         return db.query("SELECT envelope FROM annotation_event WHERE project_id=? AND (?='' OR aggregate_id=?) AND project_revision>? ORDER BY project_revision LIMIT ?",(rs,n)->Json.object(rs.getString(1)),project,id,id,after,Math.clamp(limit,1,500));
     }
-    private Map<String,Object> finish(String project,String id,long version,String type,String aggregate,Map<String,Object> result,List<String> revisions,String command,String hash) {
+    Map<String,Object> finish(String project,String id,long version,String type,String aggregate,Map<String,Object> result,List<String> revisions,String command,String hash) {
         long revision=db.queryForObject("UPDATE mapping_head SET revision=revision+1 WHERE project_id=? RETURNING revision",Long.class,project);
         String eventId=UUID.randomUUID().toString(),now=Instant.now().truncatedTo(ChronoUnit.MICROS).toString();
         var event=new LinkedHashMap<String,Object>();

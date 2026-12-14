@@ -19,6 +19,16 @@ public final class TemporalNormalizer {
                 records.add(record(batch,raw,column,"TIME_MARKER","row."+column+"_reported","REPORT",
                     Map.of("field",column,"reported_value",data.get(column)),time(data.get(column),basis,config)));
             }
+        } else if(type.equals("API")&&"CDC".equals(config.get("format"))) {
+            String operation=switch(Json.text(data,"op","")) {
+                case "c" -> "INSERT"; case "u" -> "UPDATE"; case "d" -> "DELETE"; case "r" -> "OBSERVE";
+                default -> throw new IllegalArgumentException("Invalid CDC operation");
+            };
+            Object timestamp=data.get(Json.text(config,"timeField","timestamp"));
+            boolean snapshot=operation.equals("OBSERVE");
+            var timing=snapshot?instant(raw.get("observed_at").toString(),"OBSERVATION"):time(timestamp,"OCCURRED",config);
+            records.add(record(batch,raw,"change",snapshot?"STATE_SNAPSHOT":"STATE_CHANGE",
+                "row."+operation.toLowerCase(Locale.ROOT),operation,data,timing));
         } else if(type.equals("GIT")) {
             var record=record(batch,raw,"commit","VCS_COMMIT","repository.commit_observed","COMMIT",data,time(data.get("committer_time"),"GIT_COMMITTER",config));
             record.put("additional_times",List.of(time(data.get("author_time"),"GIT_AUTHOR",config)));records.add(record);
@@ -64,8 +74,11 @@ public final class TemporalNormalizer {
         String id=Json.id(raw.get("raw_id").toString(),slot),revision=Json.id(id,VERSION);
         Map<String,Object> config=Json.map(batch.get("source_config")),data=Json.map(raw.get("payload"));
         var identifiers=new ArrayList<Map<String,Object>>();
+        String nested="API".equals(batch.get("source_type"))&&"CDC".equals(config.get("format"))?("d".equals(data.get("op"))?"before":"after"):"";
         Json.map(config.get("idFields")).forEach((field,namespace) -> {
-            if(data.get(field)!=null&&!data.get(field).toString().isBlank()) identifiers.add(Map.of("namespace",namespace.toString(),"value",data.get(field).toString(),"role","SUBJECT","field_path","/"+field.replace("~","~0").replace("/","~1")));
+            var value=(nested.isEmpty()?data:Json.map(data.get(nested))).get(field);
+            if(value!=null&&!value.toString().isBlank()) identifiers.add(Map.of("namespace",namespace.toString(),"value",value.toString(),"role","SUBJECT","field_path",
+                (nested.isEmpty()?"":"/"+nested)+"/"+field.replace("~","~0").replace("/","~1")));
         });
         var flags=new ArrayList<String>();
         if(time.get("shape").equals("UNKNOWN")) flags.add("TIME_UNKNOWN");
@@ -73,6 +86,7 @@ public final class TemporalNormalizer {
         if(kind.equals("TIME_MARKER")) flags.add("HISTORICAL_STATE_NOT_AVAILABLE");
         if(kind.equals("VCS_COMMIT")) flags.add("DEPLOYMENT_TIME_UNKNOWN");
         if(data.containsKey("_unstructured")) flags.add("UNSTRUCTURED_RECORD");
+        if(!nested.isEmpty()) flags.add("SOURCE_REPORTED_CDC");
         var result=new LinkedHashMap<String,Object>();
         result.put("schema_version","1.0");result.put("record_id",id);result.put("revision_id",revision);result.put("project_id",batch.get("project_id"));
         result.put("origin","EXTERNAL");result.put("kind",kind);result.put("event_type",eventType);result.put("operation",operation);

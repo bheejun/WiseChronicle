@@ -23,8 +23,8 @@ public class AccessPolicy implements HandlerInterceptor {
         }
         if(Set.of("GET","HEAD","OPTIONS").contains(request.getMethod())) return true;
         boolean allowed;
-        if(route.endsWith("/decisions")) allowed=Set.of("ADMIN","REVIEWER").contains(role);
-        else if(route.endsWith("/mappings") || route.endsWith("/annotations") || route.endsWith("/withdraw") || route.endsWith("/labels"))
+        if(route.endsWith("/decisions") || route.endsWith("/studio/datasets")) allowed=Set.of("ADMIN","REVIEWER").contains(role);
+        else if(route.endsWith("/mappings") || route.endsWith("/annotations") || route.endsWith("/withdraw") || route.endsWith("/labels") || route.endsWith("/studio/links"))
             allowed=Set.of("ADMIN","REVIEWER","ANNOTATOR").contains(role);
         else allowed=role.equals("ADMIN");
         ApiException.require(allowed,403,"이 작업을 수행할 프로젝트 권한이 없습니다.");

@@ -4,6 +4,10 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { Activity, ArrowUpRight, Check, ChevronRight, Clock3, Database, FileText, GitBranch, Layers3, Plus, RefreshCw, Upload, X, AlertCircle } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { api, command } from './api'
+import { models, kindNames as kind } from './resource-model'
+import type { HistoryRecord as Event, HistoryPage as Page, Source } from './resource-model'
+import { Radio } from 'lucide-react'
+import { PushDialog } from './PushDialog'
 import { useAuth, usePermission } from './Auth'
 import AppSidebar, { tabs } from './AppSidebar'
 import type { Tab } from './AppSidebar'
@@ -27,23 +31,19 @@ import { toast } from 'sonner'
 
 // Workbenches and account settings load on first use, keeping them out of the initial bundle.
 const MappingWorkbench = lazy(() => import('./MappingWorkbench'))
+const Studio = lazy(() => import('./Studio'))
 const EntityWorkbench = lazy(() => import('./EntityWorkbench'))
 const AccessSettings = lazy(() => import('./AccessSettings'))
 const loading = <Skeleton className="h-64 w-full rounded-xl" />
 
 type Project = { project_id: string; name: string; revision: number }
-type Source = { source_id: string; name: string; type: string; config: Record<string, unknown> }
 type Job = { job_id: string; source_id: string; source_type: string; status: string; accepted_count: number; error?: string }
-type Event = {
-  record_id: string; revision_id: string; event_type: string; origin: string; kind: string; recorded_at: string; observed_at: string
-  time: { shape: string; at?: string; from?: string; to?: string; basis: string }
-  source: { id: string; type: string }; payload: Record<string, unknown>
-  provenance: { quality_flags: string[] }; project_revision?: number
-}
-type Page = { snapshot_id: string; items: Event[]; next_cursor: string }
 const headings: Record<Tab, { title: string; description: string }> = {
   timeline: { title: '흩어진 기록, 하나의 흐름.', description: '여러 원천의 기록을 시간순으로 탐색하고 원본 근거를 확인하세요.' },
   sources: { title: '데이터가 시작되는 곳.', description: '원천을 연결하고 보유한 이력을 가져오세요.' },
+  explore: { title: '자원 탐색', description: '원천에서 연결 대상까지 흐름을 선택해 기록과 근거를 살펴보세요.' },
+  objects: { title: '객체 관리', description: '업무에서 사용하는 유형과 객체를 등록하고 서로의 관계를 정의하세요.' },
+  review: { title: '검수 · 데이터셋', description: '자원 탐색에서 제안한 객체 연결과 라벨을 확인하고 승인된 기록을 발행하세요.' },
   mappings: { title: '연결에는 근거가 필요합니다.', description: 'DB와 로그의 식별자를 연결하고 원본을 확인해 승인하세요.' },
   entities: { title: '하나의 대상, 연결된 기록.', description: '승인된 연결로 이력을 모으고 근거를 남겨 라벨링하세요.' },
   journal: { title: '판단에도 이력이 있습니다.', description: '프로젝트 설정과 수집·연결·라벨 판단의 변경을 확인하세요.' },
@@ -55,6 +55,7 @@ const plainTone = 'bg-muted text-muted-foreground'
 const sourceTypes: Record<string, SourceType> = {
   LOG_FILE: { label: '로그 파일', icon: FileText, tone: plainTone },
   CSV: { label: 'CSV', icon: FileText, tone: plainTone },
+  API: { label: 'HTTP 이벤트', icon: Radio, tone: 'bg-info-surface text-info' },
   POSTGRESQL: { label: 'PostgreSQL', icon: Database, tone: 'bg-success-surface text-success' },
   GIT: { label: 'Git', icon: GitBranch, tone: 'bg-info-surface text-info' },
   PLATFORM: { label: '플랫폼', icon: FileText, tone: plainTone },
@@ -67,7 +68,6 @@ const useMedia = (query: MediaQueryList) => useSyncExternalStore(listener => {
   query.addEventListener('change', listener)
   return () => query.removeEventListener('change', listener)
 }, () => query.matches)
-const kind: Record<string, string> = { LOG_ENTRY: '로그', STATE_SNAPSHOT: '관측 상태', TIME_MARKER: '시각 정보', VCS_COMMIT: '커밋', PLATFORM_EVENT: '플랫폼 이벤트' }
 const jobStatuses: Record<string, { label: string; icon: LucideIcon; tone: string }> = {
   PENDING: { label: '대기', icon: Clock3, tone: 'bg-neutral-surface text-neutral' },
   RUNNING: { label: '수집 중', icon: RefreshCw, tone: 'bg-info-surface text-info' },
@@ -96,6 +96,7 @@ export default function App() {
   const [selected, setSelected] = useState<Event | null>(null)
   const [dialog, setDialog] = useState<'project' | 'source' | 'upload' | null>(null)
   const [actionError, setActionError] = useState('')
+  const [push, setPush] = useState<Source>()
   const wide = useMedia(wideQuery)
   const phone = useMedia(phoneQuery)
   // Success and progress messages go to a toast; a failed action stays on the page until dismissed or replaced.
@@ -171,12 +172,16 @@ export default function App() {
           <Button variant="ghost" size="icon-sm" className="absolute top-1.5 right-1.5" onClick={() => setActionError('')} aria-label="알림 닫기"><X /></Button>
         </Alert>}
         {error && <Alert variant="destructive"><AlertCircle /><AlertDescription>{error.message}. 로컬 서비스가 실행 중인지 확인해 주세요.</AlertDescription></Alert>}
-        <section className="grid grid-cols-2 gap-4 lg:grid-cols-4" aria-label="수집 현황">
+        {!['explore','objects','review'].includes(tab) && <section className="grid grid-cols-2 gap-4 lg:grid-cols-4" aria-label="수집 현황">
           <Stat title="연결된 원천" value={sources.data?.length || 0} description="서로 다른 데이터의 시작점" icon={<Database />} />
           <Stat title="구성된 이력" value={stats.data?.records || 0} description="원본 근거를 가진 시계열 기록" icon={<Activity />} />
           <Stat title="진행 중인 수집" value={running} description="대기 및 실행 중인 작업" icon={<RefreshCw />} />
           <Stat title="확인이 필요한 기록" value={stats.data?.quarantined || 0} description="파싱 또는 무결성 검사 실패" icon={<AlertCircle />} warn />
-        </section>
+        </section>}
+        {project && (tab === 'explore' || tab === 'objects' || tab === 'review') && <Suspense fallback={loading}>
+          <Studio key={project} project={project} tab={tab} navigate={setTab} sources={sources.data ?? []} total={stats.data?.records ?? 0}
+            openEntity={id => { setEntitySelection(id); setTab('entities') }} />
+        </Suspense>}
         {!project && !projects.isLoading && <Empty className="border bg-card">
           <EmptyHeader>
             <EmptyMedia variant="icon"><Layers3 /></EmptyMedia>
@@ -233,14 +238,20 @@ export default function App() {
                 </div>
                 <CardAction><Badge variant="outline" className="font-normal text-muted-foreground">{sourceMeta(source.type).label}</Badge></CardAction>
               </CardHeader>
-              <CardContent className="flex items-baseline justify-between gap-4">
-                <span className="shrink-0 text-muted-foreground">시간 기준</span>
-                <span className="truncate font-mono text-xs">{String(source.config.timeField || source.config.updatedField || (source.type === 'GIT' ? 'committer time' : 'timestamp'))}</span>
+              <CardContent className="grid gap-2">
+                <p className="text-xs text-muted-foreground">{source.type === 'API' && (source.config.format === 'CDC' ? '변경 이벤트 · CDC · ' : '일반 이벤트 · ')}{models[source.type]?.unit} · {models[source.type]?.time}</p>
+                <details><summary className="cursor-pointer font-medium">수집 모델 보기</summary>
+                  <div className="mt-2 grid gap-2 text-xs text-muted-foreground">
+                    <p>{models[source.type]?.description}</p><p>식별 기준 · {models[source.type]?.key}</p>
+                    <p className="wrap-anywhere">{models[source.type]?.fields.join(' · ')}</p>
+                    <pre className={pre}>{JSON.stringify(source.config, null, 2)}</pre>
+                  </div></details>
               </CardContent>
               <CardFooter className="mt-auto gap-2">{['POSTGRESQL', 'GIT'].includes(source.type) ? <>
                 <Button size="sm" disabled={!admin || collect.isPending} onClick={() => collect.mutate({ id: source.source_id, mode: 'SNAPSHOT' })}>이력 수집 <ArrowUpRight /></Button>
                 {source.type === 'POSTGRESQL' && <Button size="sm" variant="outline" disabled={!admin || collect.isPending} onClick={() => collect.mutate({ id: source.source_id, mode: 'INCREMENTAL' })}>증분 수집</Button>}
-              </> : <Button size="sm" disabled={!admin} onClick={() => setDialog('upload')}><Upload />파일 가져오기</Button>}</CardFooter>
+              </> : source.type === 'API' ? <Button size="sm" disabled={!admin} onClick={() => setPush(source)}><Radio />이벤트 보내기</Button> :
+                <Button size="sm" disabled={!admin} onClick={() => setDialog('upload')}><Upload />파일 가져오기</Button>}</CardFooter>
             </Card>)}
             <Button variant="outline" disabled={!admin} onClick={() => setDialog('source')}
               className="h-auto min-h-52 flex-col gap-2 rounded-xl border-dashed bg-transparent p-6 whitespace-normal text-muted-foreground shadow-none hover:bg-muted/50 dark:bg-transparent dark:hover:bg-muted/50">
@@ -289,6 +300,7 @@ export default function App() {
       </div>
     </SidebarInset>
     {accessOpen && <Suspense fallback={null}><AccessSettings project={project} close={() => setAccessOpen(false)} /></Suspense>}
+    {push && <PushDialog base={base} source={push} close={() => setPush(undefined)} />}
     {dialog && <FormDialog type={dialog} base={base} sources={sources.data || []} close={() => setDialog(null)} done={(message, id) => { notify(message); setDialog(null); if (id) setProject(id); void client.invalidateQueries() }} />}
   </SidebarProvider>
 }
@@ -386,7 +398,9 @@ function FormDialog({ type, base, sources, close, done }: { type: keyof typeof d
         await api('/projects', command({ projectId: id, name: form.get('name') })); done('프로젝트를 만들었습니다.', id)
       } else if (type === 'source') {
         const config: Record<string, unknown> = { timezone: form.get('timezone') || 'Asia/Seoul', timeField: form.get('timeField') || 'timestamp', idFields: { [String(form.get('idField') || 'order_id')]: String(form.get('namespace') || 'orders.id') } }
-        if (sourceType === 'POSTGRESQL') Object.assign(config, { schema: 'public', table: form.get('table') || 'orders', primaryKey: 'id', createdField: 'created_at', updatedField: 'updated_at' })
+        if (sourceType === 'POSTGRESQL') Object.assign(config, { schema: form.get('schema'), table: form.get('table'), primaryKey: form.get('primaryKey'), createdField: form.get('createdField'), updatedField: form.get('updatedField') })
+        if (sourceType === 'API') config.format = form.get('format')
+        if (sourceType === 'GIT') config.idFields = { commit: 'git.commit' }
         await api(base + '/sources', command({ sourceId: form.get('id'), name: form.get('name'), type: sourceType, config })); done('원천을 연결했습니다.')
       } else {
         const data = new FormData(); data.set('file', form.get('file')!)
@@ -409,9 +423,14 @@ function FormDialog({ type, base, sources, close, done }: { type: keyof typeof d
         </>}
         {type === 'source' && <>
           <Field label="원천 유형"><NativeSelect value={sourceType} onChange={e => setSourceType(e.target.value)}>{Object.entries(sourceTypes).filter(([key]) => key !== 'PLATFORM').map(([key, { label: text }]) => <NativeSelectOption key={key} value={key}>{text}</NativeSelectOption>)}</NativeSelect></Field>
-          {sourceType === 'POSTGRESQL' && <Field label="테이블" help="현재 서버에 설정된 읽기 전용 DB를 사용합니다."><Input name="table" defaultValue="orders" /></Field>}
+          <p className={formNote}>{models[sourceType].description}</p>
+          {sourceType === 'API' && <Field label="이벤트 형식"><NativeSelect name="format"><NativeSelectOption value="EVENT">일반 이벤트 · JSON / JSONL</NativeSelectOption><NativeSelectOption value="CDC">변경 이벤트 · CDC</NativeSelectOption></NativeSelect></Field>}
+          {sourceType === 'POSTGRESQL' && <div className="grid gap-4 sm:grid-cols-2">
+            {Object.entries({schema: ['스키마','public'],table: ['테이블','orders'],primaryKey:['기본키','id'],createdField:['생성 시각 열','created_at'],updatedField:['변경 시각 열','updated_at']}).map(([key,[name,value]]) =>
+              <Field key={key} label={name}><Input required name={key} defaultValue={value} pattern="[A-Za-z_][A-Za-z0-9_]{0,62}" /></Field>)}
+          </div>}
           {sourceType === 'GIT' ? <p className={formNote}>서버에 설정된 Git 저장소의 커밋 이력을 가져옵니다.</p> : <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="시간 필드"><Input name="timeField" defaultValue="timestamp" /></Field>
+            {sourceType !== 'POSTGRESQL' && <Field label="시간 필드"><Input name="timeField" defaultValue="timestamp" /></Field>}
             <Field label="기준 시간대"><Input name="timezone" defaultValue="Asia/Seoul" /></Field>
             <Field label="대상 식별자 필드"><Input name="idField" key={sourceType} defaultValue={sourceType === 'POSTGRESQL' ? 'id' : 'order_id'} /></Field>
             <Field label="식별자 이름공간"><Input name="namespace" defaultValue="orders.id" /></Field>

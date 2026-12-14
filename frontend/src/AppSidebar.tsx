@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Activity, ChevronsUpDown, Clock3, Database, Layers3, Link2, LogOut, Monitor, Moon, Plus, ShieldCheck, Sun } from 'lucide-react'
+import { Activity, Boxes, ChevronsUpDown, Clock3, Database, Layers3, Link2, LogOut, Monitor, Moon, Network, PackageCheck, Plus, ShieldCheck, Sun } from 'lucide-react'
 import { roleNames, useAuth, usePermission } from './Auth'
 import { setTheme, useTheme } from '@/lib/theme'
 import type { Theme } from '@/lib/theme'
@@ -17,6 +17,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 export const tabs = [
   { id: 'timeline', title: '이력 타임라인', icon: Activity },
   { id: 'sources', title: '데이터 원천', icon: Database },
+  { id: 'explore', title: '자원 탐색', icon: Network },
+  { id: 'objects', title: '객체 관리', icon: Boxes },
+  { id: 'review', title: '검수 · 데이터셋', icon: PackageCheck },
   { id: 'mappings', title: '대상 매핑', icon: Link2 },
   { id: 'entities', title: '대상 타임라인 · 라벨', icon: Layers3 },
   { id: 'journal', title: '플랫폼 저널', icon: Clock3 },

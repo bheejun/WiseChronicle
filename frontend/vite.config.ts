@@ -23,9 +23,9 @@ export default defineConfig({
     port: 5174,
     strictPort: true,
     proxy: {
-      '^/api/v1/projects/[^/]+/(mappings|mapping-events|mapping-resolutions|entities|labels|annotations|annotation-events)': { target: 'http://127.0.0.1:8084' },
+      '^/api/v1/projects/[^/]+/(mappings|mapping-events|mapping-resolutions|entities|labels|annotations|annotation-events|studio)': { target: 'http://127.0.0.1:8084' },
       '^/api/v1/projects/[^/]+/(timeline|history-stats|records|quarantine|identifiers)': { target: 'http://127.0.0.1:8083' },
-      '^/api/v1/projects/[^/]+/(jobs|collection-events|sources/[^/]+/(uploads|collections))': { target: 'http://127.0.0.1:8082' },
+      '^/api/v1/projects/[^/]+/(jobs|collection-events|sources/[^/]+/(uploads|collections|push))': { target: 'http://127.0.0.1:8082' },
       '/api': { target: 'http://127.0.0.1:8081' },
     },
   },

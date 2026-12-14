@@ -8,7 +8,7 @@ schema = json.loads((root / "contracts/temporal-record.schema.json").read_text(e
 Draft202012Validator.check_schema(schema)
 validator = Draft202012Validator(schema, format_checker=FormatChecker())
 count = 0
-for relative in ["examples/temporal-records.json", ".local/smoke-records.json", ".local/mapping-records.json", ".local/annotation-records.json"]:
+for relative in ["examples/temporal-records.json", ".local/smoke-records.json", ".local/mapping-records.json", ".local/annotation-records.json", ".local/studio-records.json"]:
     path = root / relative
     if not path.exists():
         continue

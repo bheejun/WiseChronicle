@@ -81,7 +81,7 @@ sudo ./wcctl --state-dir /opt/wisechronicle up
 
 ## 원천 연결
 
-초기에는 업로드한 로그·CSV만 수집합니다. PostgreSQL과 Git은 고객이 연결을 설정한 뒤 사용합니다. 서비스 UI에서 원천 정의와 수집 작업을 만드는 절차는 기존과 같습니다.
+신규 설치에서는 로그·CSV 업로드와 HTTP 이벤트 수신을 지원합니다. PostgreSQL과 Git은 고객이 연결을 설정한 뒤 사용합니다. 설치본의 `wc-collect.py`는 별도로 실행하는 수집 도구입니다. [원천별 모델과 실행 예제](resource-studio.md)를 참고하세요. 기존 설치를 갱신하는 경우 수집기의 `WC_COLLECTOR_TYPES`에 `API`가 있어야 HTTP 작업이 처리됩니다.
 
 ```bash
 sudo ./wcctl --state-dir /opt/wisechronicle source postgres \

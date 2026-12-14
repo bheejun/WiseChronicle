@@ -4,6 +4,8 @@ Customer-controlled, single-host deployment for Ubuntu Server 24.04 LTS x86_64.
 See [installation](docs/linux-installation.md), [operating policy](docs/operating-policy.md),
 and [capacity planning](docs/capacity-planning.md) in the generated archive.
 In a source checkout these documents are in the repository `docs/` directory.
+See [collection, object modeling and publication](docs/resource-studio.md) for the optional
+`python3 wc-collect.py` forwarding and polling tool included in the archive.
 
 The source archive requires an explicit image build on a connected Linux Docker host.
 Use `export-images` and `load-images` to transfer images to an offline customer host.

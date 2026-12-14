@@ -111,7 +111,7 @@ services:
     environment:
       <<: *ingestion-env
       COLLECTOR_ENABLED: "true"
-      COLLECTOR_TYPES: LOG_FILE,CSV,GIT
+      COLLECTOR_TYPES: LOG_FILE,CSV,GIT,API
     volumes:
       - raw-data:/data/raw
       - {type: volume, source: git-fixture, target: /data/git, read_only: true}

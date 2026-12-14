@@ -26,7 +26,8 @@ public class Catalog {
     @Transactional
     public Map<String,Object> source(String project,String id,String name,String type,Map<String,Object> config,String command) {
         ApiException.id(id); ApiException.require(name!=null&&!name.isBlank()&&name.length()<=120,400,"Source name required");
-        ApiException.require(type!=null&&Set.of("LOG_FILE","CSV","POSTGRESQL","GIT").contains(type),400,"Unsupported source type");
+        ApiException.require(type!=null&&Set.of("LOG_FILE","CSV","POSTGRESQL","GIT","API").contains(type),400,"Unsupported source type");
+        if("API".equals(type)) ApiException.require(config!=null && Set.of("EVENT","CDC").contains(Json.text(config,"format","EVENT")),400,"API 형식은 EVENT 또는 CDC입니다.");
         ApiException.require(config!=null&&!Json.write(config).toLowerCase(Locale.ROOT).matches("(?s).*(password|jdbc:|secret|access_key).*"),400,"Credentials must be configured on the server");
         if(config.containsKey("idFields")) {
             ApiException.require(config.get("idFields") instanceof Map,400,"idFields must map field names to identifier namespaces");
